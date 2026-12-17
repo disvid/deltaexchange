@@ -31,14 +31,14 @@ function chart(xs, series, {xfmt, budget, height = 260} = {}) {
   let g = "";
   for (let i = 0; i <= 4; i++) {
     const v = lo + (hi - lo) * i / 4;
-    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e6e0d2"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${inr(v)}</text>`;
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#2a2e39"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${inr(v)}</text>`;
     const xv = xs[0] + (xs.at(-1) - xs[0]) * i / 4;
     g += `<text x="${x(xv)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === 4 ? "end" : "middle"}">${xfmt(xv)}</text>`;
   }
-  g += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="#a49d8e"/>`;
-  if (budget !== undefined) g += `<line x1="${L}" x2="${W - R}" y1="${y(-budget)}" y2="${y(-budget)}" stroke="#b93a2c" stroke-dasharray="6 4"/><text x="${W - R}" y="${y(-budget) - 4}" text-anchor="end">your budget</text>`;
+  g += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="#4a4f5c"/>`;
+  if (budget !== undefined) g += `<line x1="${L}" x2="${W - R}" y1="${y(-budget)}" y2="${y(-budget)}" stroke="#f6465d" stroke-dasharray="6 4"/><text x="${W - R}" y="${y(-budget) - 4}" text-anchor="end">your budget</text>`;
   for (const s of series)
-    g += `<polyline fill="none" stroke="${s.color}" stroke-width="2.5" points="${s.y.map((v, i) => `${x(xs[i]).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>`;
+    g += `<polyline fill="none" stroke="${s.color}" stroke-width="1.8" points="${s.y.map((v, i) => `${x(xs[i]).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>`;
   return `<svg viewBox="0 0 ${W} ${H}">${g}</svg><div class="legend">${series.map(s => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join("")}</div>`;
 }
 
@@ -99,9 +99,9 @@ const ACTION = {NO_ACTION: "No hedge needed", HEDGE: "Hedge tonight", RESIZE: "R
 
 function resultCard(u) {
   const p = u.prediction, a = u.assessment, h = a.hedge, r = a.resize;
-  const series = [{name: "Your positions", color: "#b93a2c", y: a.curve}];
-  if (h && a.action === "HEDGE") series.push({name: "With hedge", color: "#1c6b5e", y: h.curve});
-  if (r && a.action !== "NO_ACTION") series.push({name: `After closing ${r.close_pct}%`, color: "#a86a00", y: r.curve});
+  const series = [{name: "Your positions", color: "#f6465d", y: a.curve}];
+  if (h && a.action === "HEDGE") series.push({name: "With hedge", color: "#2ebd85", y: h.curve});
+  if (r && a.action !== "NO_ACTION") series.push({name: `After closing ${r.close_pct}%`, color: "#f0b429", y: r.curve});
   let options = "";
   if (h && a.action === "HEDGE") options += `<div class="option best"><b>Recommended: hedge for ${inr(h.upfront_usd)}, cap at ${inr(h.worst_usd)}</b>
     <table>${h.legs.map(l => `<tr><td>Buy ${l.lots} × ${esc(l.symbol)}</td><td>limit $${l.price}</td><td>${inr(l.premium_usd)}</td></tr>`).join("")}</table>
@@ -192,8 +192,8 @@ $("#runReplay").onclick = () => busy($("#runReplay"), $("#replayOut"), async () 
     wake: $("#rWake").value, budget_inr: +$("#rBudget").value, lots: +$("#rLots").value,
     call_strike: +$("#rCall").value || null, put_strike: +$("#rPut").value || null});
   const a = d.assessment, end = d.naked.at(-1), endH = d.hedged ? d.hedged.at(-1) : null;
-  const series = [{name: "Unhedged", color: "#b93a2c", y: d.naked}];
-  if (d.hedged) series.push({name: "With Autopilot's hedge", color: "#1c6b5e", y: d.hedged});
+  const series = [{name: "Unhedged", color: "#f6465d", y: d.naked}];
+  if (d.hedged) series.push({name: "With Autopilot's hedge", color: "#2ebd85", y: d.hedged});
   const worstSeen = -Math.min(...d.naked);
   $("#replayOut").innerHTML = `<div class="card"><h2>${ist(d.arm)} → ${ist(d.wake)}</h2>
       <span class="tag ${a.action}">${ACTION[a.action]}</span><p>${esc(d.explanation)}</p>
@@ -216,7 +216,7 @@ $("#runBt").onclick = () => busy($("#runBt"), $("#btOut"), async () => {
   const d = await api("/api/backtest", {underlying: $("#vUnd").value, nights: +$("#vNights").value,
     otm_pct: +$("#vOtm").value, budget_inr: +$("#vBudget").value, lots: +$("#vLots").value});
   lastBt = d;
-  const colors = ["#b93a2c", "#a86a00", "#1c6b5e", "#7b5ea7", "#8a857a"];
+  const colors = ["#f6465d", "#f0b429", "#2ebd85", "#7c5cff", "#8b92a1"];
   const ai = d.rows[2];
   const rnd = d.rows[3], share = ai.nights_hedged / d.nights;
   const verdict = share > 0.9 ? "At this budget almost every night is risky, so the model hedges nearly all of them. Raise the budget to see it choose."

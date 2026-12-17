@@ -3,14 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Delta Autopilot</title>
+<title>Autopilot · Overnight risk guard</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header>
-  <div>
-    <h1>Delta Autopilot</h1>
-    <p>It watches the hours you don't.</p>
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 26 26" aria-hidden="true"><path d="M3 21 13 3l10 18z" fill="none" stroke="#7c5cff" stroke-width="2.2" stroke-linejoin="round"/><path d="M8.5 16.5h9" stroke="#2ebd85" stroke-width="2.2" stroke-linecap="round"/></svg>
+    <h1>Autopilot</h1><span class="demo">Testnet</span>
+    <span class="tagline">Overnight risk guard for F&amp;O</span>
   </div>
   <div id="badges" class="badges"></div>
 </header>
@@ -43,7 +44,7 @@
       </div>
       <p class="hint" id="account"></p>
 
-      <h2>Going offline?</h2>
+      <h3>Going offline?</h3>
       <label>Most I can lose by morning (₹) <input id="budget" type="number" value="2000" min="1" step="100"></label>
       <label>Away until (IST) <input id="wake" type="time" value="08:00"></label>
 
@@ -137,7 +138,7 @@
   </div>
 </section>
 </main>
-<footer>Prototype for the Delta Exchange × Techfest hackathon · Team Pengus · Not investment advice. Orders go to Delta testnet or stay as a dry run.</footer>
+<footer>Prototype for the Delta Exchange × Techfest hackathon · Team Pengus · Not investment advice · Orders go to Delta testnet or stay as a dry run</footer>
 <script src="/static/app.js"></script>
 </body>
 </html>
