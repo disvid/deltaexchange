@@ -14,25 +14,32 @@
   host.id = "subscribe-guard-root";
   document.documentElement.appendChild(host);
   const root = host.attachShadow({mode: "open"});
-  root.innerHTML = `<style>
+  root.innerHTML = `<style>:host{--panel:#16181f;--panel2:#1c1f27;--line:#2a2e39;--ink:#e8eaee;--mute:#8b92a1;--accent:#7c5cff;--green:#2ebd85;--red:#f6465d}
+    :host(.light){--panel:#fff;--panel2:#f0f1f4;--line:#e1e3e8;--ink:#14161c;--mute:#656c7a;--accent:#5b3fe0;--green:#0e9f6e;--red:#e0253f}
+    
     *{box-sizing:border-box;font-family:Inter,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
-    .pop{position:fixed;z-index:2147483647;width:380px;max-width:calc(100vw - 24px);max-height:75vh;overflow:auto;background:#16181f;color:#e8eaee;
-      border:1px solid #2a2e39;border-radius:12px;box-shadow:0 8px 30px #0007;padding:14px;font-size:13px;display:none}
+    .pop{position:fixed;z-index:2147483647;width:380px;max-width:calc(100vw - 24px);max-height:75vh;overflow:auto;background:var(--panel);color:var(--ink);
+      border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 30px #0007;padding:14px;font-size:13px;display:none}
     .pop.open{display:block}
     .tag{display:inline-block;padding:2px 9px;border-radius:6px;color:#fff;font-weight:700;font-size:11px}
     h3{margin:6px 0 8px;font-size:15px;font-weight:600}
     ol{margin:6px 0;padding-left:18px}li{margin:4px 0;line-height:1.4}
-    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.mute{color:#8b92a1;font-size:11px}
-    .stats{display:flex;gap:6px;margin:8px 0}.stat{flex:1;border:1px solid #2a2e39;border-radius:4px;padding:6px 8px;background:#1c1f27}
-    .stat small{display:block;color:#8b92a1;font-size:11px}.stat b{font-size:15px;font-weight:600}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.mute{color:var(--mute);font-size:11px}
+    .stats{display:flex;gap:6px;margin:8px 0}.stat{flex:1;border:1px solid var(--line);border-radius:4px;padding:6px 8px;background:var(--panel2)}
+    .stat small{display:block;color:var(--mute);font-size:11px}.stat b{font-size:15px;font-weight:600}
     button{border:0;border-radius:8px;padding:8px 10px;font-weight:600;cursor:pointer;font-size:12px}
-    .go{background:#7c5cff;color:#fff;width:100%;margin-top:8px}.x{background:none;margin-left:auto;font-size:16px;color:#8b92a1}
-    .red{color:#f6465d}.teal{color:#2ebd85}
+    .go{background:var(--accent);color:#fff;width:100%;margin-top:8px}.x{background:none;margin-left:auto;font-size:16px;color:var(--mute)}
+    .red{color:var(--red)}.teal{color:var(--green)}
   </style><div class="pop" id="pop"></div>`;
   const pop = root.getElementById("pop");
   document.addEventListener("click", e => { if (!e.composedPath().includes(host) && !e.target.closest?.(".sg-badge")) pop.classList.remove("open"); });
 
+  function syncTheme() {
+    const m = (getComputedStyle(document.body).backgroundColor || "").match(/\d+/g);
+    host.classList.toggle("light", !!m && m.length >= 3 && (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) > 150);
+  }
   function show(r, anchor) {
+    syncTheme();
     const b = anchor.getBoundingClientRect();
     pop.style.left = Math.min(b.left, innerWidth - 395) + "px";
     pop.style.top = (b.bottom + 6 + 360 > innerHeight ? Math.max(8, b.top - 366) : b.bottom + 6) + "px";

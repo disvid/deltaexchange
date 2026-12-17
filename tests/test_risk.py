@@ -78,3 +78,12 @@ def test_hedge_never_buys_back_what_you_hold():
     strikes = {l["symbol"] for l in r["hedge"]["legs"]}
     assert not strikes & {"C-BTC-102-X", "P-BTC-98-X"}
     assert all(c[s]["strike"] > 102 or c[s]["strike"] < 98 for s in strikes)
+
+
+def test_recommendation_only_when_there_is_a_hedge_to_place():
+    c = chain()
+    paused = risk.assess(strangle(c), c, {**PRED, "unsure": ["odd data"]}, 0.2, NOW, WAKE, budget=1)
+    assert paused["action"] == "PAUSE" and paused["recommend"] is None and paused["night_plan"] is None
+    for budget in (1, 5, 50, 500):
+        r = risk.assess(strangle(c), c, PRED, 0.2, NOW, WAKE, budget=budget)
+        assert (r["recommend"] is not None) == (r["action"] == "HEDGE")

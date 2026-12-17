@@ -31,12 +31,12 @@ function chart(xs, series, {xfmt, budget, height = 260} = {}) {
   let g = "";
   for (let i = 0; i <= 4; i++) {
     const v = lo + (hi - lo) * i / 4;
-    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#2a2e39"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${inr(v)}</text>`;
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${inr(v)}</text>`;
     const xv = xs[0] + (xs.at(-1) - xs[0]) * i / 4;
     g += `<text x="${x(xv)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === 4 ? "end" : "middle"}">${xfmt(xv)}</text>`;
   }
-  g += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="#4a4f5c"/>`;
-  if (budget !== undefined) g += `<line x1="${L}" x2="${W - R}" y1="${y(-budget)}" y2="${y(-budget)}" stroke="#f6465d" stroke-dasharray="6 4"/><text x="${W - R}" y="${y(-budget) - 4}" text-anchor="end">your budget</text>`;
+  g += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--faint)"/>`;
+  if (budget !== undefined) g += `<line x1="${L}" x2="${W - R}" y1="${y(-budget)}" y2="${y(-budget)}" stroke="var(--red)" stroke-dasharray="6 4"/><text x="${W - R}" y="${y(-budget) - 4}" text-anchor="end">your budget</text>`;
   for (const s of series)
     g += `<polyline fill="none" stroke="${s.color}" stroke-width="1.8" points="${s.y.map((v, i) => `${x(xs[i]).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>`;
   return `<svg viewBox="0 0 ${W} ${H}">${g}</svg><div class="legend">${series.map(s => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join("")}</div>`;
@@ -99,9 +99,9 @@ const ACTION = {NO_ACTION: "No hedge needed", HEDGE: "Protect tonight", RESIZE: 
 
 function resultCard(u) {
   const p = u.prediction, a = u.assessment, h = a.hedge, r = a.resize;
-  const series = [{name: "Your positions", color: "#f6465d", y: a.curve}];
-  if (h && a.action === "HEDGE") series.push({name: "With hedge", color: "#2ebd85", y: h.curve});
-  if (r && a.action !== "NO_ACTION") series.push({name: `After closing ${r.close_pct}%`, color: "#f0b429", y: r.curve});
+  const series = [{name: "Your positions", color: "var(--red)", y: a.curve}];
+  if (h && a.action === "HEDGE") series.push({name: "With hedge", color: "var(--green)", y: h.curve});
+  if (r && a.action !== "NO_ACTION") series.push({name: `After closing ${r.close_pct}%`, color: "var(--amber)", y: r.curve});
   let options = "";
   const n = a.night_plan, recNP = a.recommend === "NIGHT_PLAN";
   if (n && n.meets_budget && a.action === "HEDGE") options += `<div class="option ${recNP ? "best" : ""}"><b>${recNP ? "Recommended: " : "Or "}Night Plan: stop orders on Delta, ₹0 unless the price moves</b>
@@ -224,8 +224,8 @@ $("#runReplay").onclick = () => busy($("#runReplay"), $("#replayOut"), async () 
     wake: $("#rWake").value, budget_inr: +$("#rBudget").value, lots: +$("#rLots").value,
     call_strike: +$("#rCall").value || null, put_strike: +$("#rPut").value || null});
   const a = d.assessment, end = d.naked.at(-1), endH = d.hedged ? d.hedged.at(-1) : null;
-  const series = [{name: "Unhedged", color: "#f6465d", y: d.naked}];
-  if (d.hedged) series.push({name: "With Autopilot's hedge", color: "#2ebd85", y: d.hedged});
+  const series = [{name: "Unhedged", color: "var(--red)", y: d.naked}];
+  if (d.hedged) series.push({name: "With Autopilot's hedge", color: "var(--green)", y: d.hedged});
   const worstSeen = -Math.min(...d.naked);
   $("#replayOut").innerHTML = `<div class="card"><h2>${ist(d.arm)} → ${ist(d.wake)}</h2>
       <span class="tag ${a.action}">${ACTION[a.action]}</span><p>${esc(d.explanation)}</p>
@@ -248,7 +248,7 @@ $("#runBt").onclick = () => busy($("#runBt"), $("#btOut"), async () => {
   const d = await api("/api/backtest", {underlying: $("#vUnd").value, nights: +$("#vNights").value,
     otm_pct: +$("#vOtm").value, budget_inr: +$("#vBudget").value, lots: +$("#vLots").value});
   lastBt = d;
-  const colors = ["#f6465d", "#f0b429", "#2ebd85", "#7c5cff", "#8b92a1"];
+  const colors = ["var(--red)", "var(--amber)", "var(--green)", "var(--accent)", "var(--mute)"];
   const ai = d.rows[2];
   const rnd = d.rows[3], share = ai.nights_hedged / d.nights;
   const verdict = share > 0.9 ? "At this budget almost every night is risky, so the model hedges nearly all of them. Raise the budget to see it choose."
@@ -302,12 +302,12 @@ function spark(eq, bt, days) {
   let lo = Math.min(...ys), hi = Math.max(...ys); if (hi === lo) hi = lo + 1;
   const x = i => L + i / Math.max(eq.length - 1, 1) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
   const path = a => a.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join("");
-  let g = `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="#4a4f5c"/>`;
+  let g = `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--faint)"/>`;
   [lo, (lo + hi) / 2, hi].forEach(v => g += `<text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${pct(v, 0)}</text>`);
   g += `<text x="${L}" y="${H - 4}">launch</text><text x="${W - R}" y="${H - 4}" text-anchor="end">today (${days} days)</text>`;
-  if (bt) g += `<path d="${path(btLine)}" fill="none" stroke="#f0b429" stroke-dasharray="5 4" stroke-width="1.5"/>`;
-  g += `<path d="${path(eq)}" fill="none" stroke="#2ebd85" stroke-width="2"/>`;
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}">${g}</svg><div class="legend"><span><i style="background:#2ebd85"></i>Live result on Delta</span>${bt ? `<span><i style="background:#f0b429"></i>Pace the backtest promised</span>` : ""}</div>`;
+  if (bt) g += `<path d="${path(btLine)}" fill="none" stroke="var(--amber)" stroke-dasharray="5 4" stroke-width="1.5"/>`;
+  g += `<path d="${path(eq)}" fill="none" stroke="var(--green)" stroke-width="2"/>`;
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}">${g}</svg><div class="legend"><span><i style="background:var(--green)"></i>Live result on Delta</span>${bt ? `<span><i style="background:var(--amber)"></i>Pace the backtest promised</span>` : ""}</div>`;
 }
 function smartDetail(id) {
   const r = SMART.rows.find(x => x.id === id);
@@ -370,13 +370,13 @@ function watchPath(path, sim, flag) {
   const ys = path.concat([0], floor !== null ? [floor] : []);
   let lo = Math.min(...ys), hi = Math.max(...ys); if (hi === lo) hi = lo + 1;
   const x = i => L + i / Math.max(path.length - 1, 1) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
-  let g = `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="#4a4f5c"/>`;
+  let g = `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--faint)"/>`;
   [lo, hi].forEach(v => g += `<text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${pct(v, 1)}</text>`);
-  if (floor !== null) g += `<line x1="${L}" x2="${W - R}" y1="${y(floor)}" y2="${y(floor)}" stroke="#f6465d" stroke-dasharray="6 4"/><text x="${W - R}" y="${y(floor) - 4}" text-anchor="end">normal worst dip (1 in 20)</text>`;
-  g += `<path d="${path.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join("")}" fill="none" stroke="${path.at(-1) < 0 ? "#f6465d" : "#2ebd85"}" stroke-width="2"/>`;
+  if (floor !== null) g += `<line x1="${L}" x2="${W - R}" y1="${y(floor)}" y2="${y(floor)}" stroke="var(--red)" stroke-dasharray="6 4"/><text x="${W - R}" y="${y(floor) - 4}" text-anchor="end">normal worst dip (1 in 20)</text>`;
+  g += `<path d="${path.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join("")}" fill="none" stroke="${path.at(-1) < 0 ? "var(--red)" : "var(--green)"}" stroke-width="2"/>`;
   g += `<text x="${L}" y="${H - 3}">you joined</text><text x="${W - R}" y="${H - 3}" text-anchor="end">today</text>`;
   if (flag) { const fx = x(flag.day - 1), fy = y(path[flag.day - 1]);
-    g += `<circle cx="${fx}" cy="${fy}" r="5" fill="#f6465d"/><text x="${fx + 8}" y="${fy - 8}" fill="#f6465d">warned here</text>`; }
+    g += `<circle cx="${fx}" cy="${fy}" r="5" fill="var(--red)"/><text x="${fx + 8}" y="${fy - 8}" fill="var(--red)">warned here</text>`; }
   return `<svg class="spark" viewBox="0 0 ${W} ${H}">${g}</svg>`;
 }
 function watchCard(w) {
@@ -501,3 +501,12 @@ drawPositions(); drawValue(); status();
 $("#runSmart").click();
 fillContracts("#und", "#contract").then(() => preset("strangle")).catch(e => $("#account").textContent = e.message);
 fillContracts("#bUnd", "#bContract").catch(() => {});
+
+// light / dark theme
+(function(){
+  const root = document.documentElement, KEY = "autopilot-theme";
+  const set = t => { root.dataset.theme = t; try { localStorage.setItem(KEY, t); } catch (e) {} const b = document.getElementById("theme"); if (b) b.textContent = t === "dark" ? "Light" : "Dark"; };
+  let t = "dark"; try { t = localStorage.getItem(KEY) || "dark"; } catch (e) {}
+  set(t);
+  document.addEventListener("click", e => { if (e.target.id === "theme") set(root.dataset.theme === "dark" ? "light" : "dark"); });
+})();
