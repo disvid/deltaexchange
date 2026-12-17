@@ -13,6 +13,7 @@ Writes static/night_study.json.
 import json
 import math
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -74,6 +75,16 @@ def nights_held(fills, now):
 
 
 _spot = {}
+_train_lock = threading.Lock()
+
+
+def predict(und, hours, at):
+    """One model trains at a time, and only the last few days' models stay in memory (the server has 1 GB)."""
+    with _train_lock:
+        keep = int(at // 86400)
+        for k in [k for k in model._models if abs(k - keep) > 4]:
+            del model._models[k]
+        return model.predict(und, hours, at=at)
 
 
 def spot_path(und, arm, wake):
@@ -137,7 +148,7 @@ def assess_night(und, arm, wake, legs_raw):
             if o:
                 chain[o[0]["symbol"]] = o[0]
                 series[o[0]["symbol"]] = o
-    pred = model.predict(und, (wake - arm) / 3600, at=arm)
+    pred = predict(und, (wake - arm) / 3600, arm)
     shock = pred["iv_shock_default"]
     res = risk.assess(legs, chain, pred, shock, arm, wake, BUDGET_USD)
 
@@ -230,7 +241,7 @@ def run():
                 return {"arm": arm, "und": und, "skip": str(e)[:160]}
 
         jobs = [n for n in sorted(nights, key=lambda x: x[0]) if n[3]]
-        with ThreadPoolExecutor(6) as ex:  # most of the time is waiting for Delta's API
+        with ThreadPoolExecutor(4) as ex:  # most of the time is waiting for Delta's API
             entry["nights"] = list(ex.map(one, jobs))
         out["strategies"].append(entry)
         print(f"{s['name']}: {len(nights)} nights", flush=True)
