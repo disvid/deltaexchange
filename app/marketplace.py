@@ -348,7 +348,7 @@ def watch_one(w, now=None):
     first_flag = None
     if status != "NORMAL":
         for k in range(1, len(path) + 1):
-            st_k, _, dip_k, end_k = _status(before, path[:k])
+            st_k, _, _, end_k = _status(before, path[:k])
             if st_k != "NORMAL":
                 money = sum(t["usd"] * pct[j + o:j + k].sum() / 100
                             for t, (o, _) in zip(tranches, parts) if t["state"] == "in" and o < k)

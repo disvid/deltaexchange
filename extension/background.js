@@ -1,5 +1,5 @@
 // The page is https, so calls to the Autopilot backend (including http://localhost) go through here.
-const HOSTS = ["http://localhost:8000", "https://delta-autopilot.onrender.com"];
+const HOSTS = ["https://13-207-111-14.sslip.io", "http://localhost:8000"];
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   (async () => {
     const { backend } = await chrome.storage.local.get("backend");

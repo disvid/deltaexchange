@@ -220,11 +220,6 @@ def available_usd():
     return sum(_f(b.get("available_balance")) for b in bal if b.get("asset_symbol") in ("USD", "USDT"))
 
 
-def place_order(order):
-    payload, note, _ = prepare_order(order)
-    return send_order(payload, note)
-
-
 def account():
     bal = signed("GET", "/v2/wallet/balances")
     pos = signed("GET", "/v2/positions/margined")["result"]

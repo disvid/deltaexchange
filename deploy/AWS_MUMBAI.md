@@ -1,6 +1,6 @@
 # Run Autopilot live from AWS Mumbai (so it can place testnet orders)
 
-Delta only whitelists Indian IPs on a trading key, and Render has no Indian region. A small server in Mumbai fixes that.
+Delta only whitelists Indian IPs on a trading key, so the app runs on a small server in Mumbai. We use AWS Lightsail (Mumbai, $7/month plan, static IP); the steps below are the same on EC2.
 
 ## 1. Create the server (AWS console, about 5 minutes)
 1. Sign in at console.aws.amazon.com and set the region (top right) to **Asia Pacific (Mumbai) ap-south-1**.
@@ -32,4 +32,4 @@ curl -fsSL https://raw.githubusercontent.com/disvid/deltaexchange/main/deploy/aw
 - *Page doesn't open*: wait a minute (first start trains the model) and check ports 80 and 443 are open in the security group.
 - *"ip_not_whitelisted"*: the IP on Delta must equal the one the script printed. Check with `curl https://checkip.amazonaws.com` on the server.
 - *Delta refuses an AWS IP*: it should accept an Indian address. If it complains, tell me the exact message.
-- The Chrome extension needs this address added to `host_permissions` in its manifest to use it as a backend; ask me and I will add a field for it.
+- The Chrome extension lists the server address in `extension/manifest.json` (`host_permissions`) and `extension/background.js` (`HOSTS`). Change both if the address changes.

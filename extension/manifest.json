@@ -7,8 +7,8 @@
     "storage"
   ],
   "host_permissions": [
-    "http://localhost:8000/*",
-    "https://delta-autopilot.onrender.com/*"
+    "https://13-207-111-14.sslip.io/*",
+    "http://localhost:8000/*"
   ],
   "background": {
     "service_worker": "background.js"

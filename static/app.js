@@ -556,13 +556,6 @@ function drawStrip(s) {
     : `<i class="dot warn"></i>Dry run: orders are built and signed, not sent`;
   $("#sOrder").innerHTML = s.last_order ? `Last order <b>#${s.last_order.id}</b>, ${ist(s.last_order.time)}` : "";
 }
-function setView(v) {
-  document.body.classList.toggle("simple", v === "simple");
-  $$("#viewSeg button").forEach(b => b.classList.toggle("on", b.dataset.view === v));
-  try { localStorage.setItem("autopilot-view", v); } catch (e) {}
-}
-$$("#viewSeg button").forEach(b => b.onclick = () => setView(b.dataset.view));
-setView("detailed");
 $("#judge").onclick = e => { e.stopPropagation(); $("#judgeMenu").hidden = !$("#judgeMenu").hidden; };
 document.addEventListener("click", e => { if (!e.target.closest(".judgewrap")) $("#judgeMenu").hidden = true; });
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -592,18 +585,7 @@ async function demo(kind) {
 }
 $$("[data-demo]").forEach(b => b.onclick = () => demo(b.dataset.demo));
 
-// ---------- equation strips ----------
-const cell = (label, big, sub, cls = "") => `<div class="eqc ${cls}"><small>${label}</small><b>${big}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
-const arrow = `<span class="eqarrow">→</span>`;
-function truthStrip(r) {
-  const btBad = r.backtest_annual_pct && r.live_annual_pct !== undefined && r.live_annual_pct < r.backtest_annual_pct / 2;
-  return `<div class="eq">
-    ${cell("Delta's card, last 7 days", pct(r.last7_pct), `ranked #${r.rank_7d} of ${SMART.rows.length}`)}${arrow}
-    ${cell("Backtest promised", r.backtest_annual_pct === null ? "–" : Math.round(r.backtest_annual_pct) + "%/yr", "")}${arrow}
-    ${cell("Live since launch", pct(r.live_pct), r.live_days ? `in ${r.live_days} days` : "", btBad || (r.live_pct || 0) < 0 ? "bad" : "good")}${arrow}
-    ${cell("Its subscribers", usd0(r.subscriber_pnl_usd), "in total, Delta's figure", (r.subscriber_pnl_usd || 0) < 0 ? "bad" : "good")}${arrow}
-    ${cell("Subscribe Guard", VERDICT[r.verdict], esc(r.headline), "verdict " + r.verdict)}</div>`;
-}
+// ---------- budget bar ----------
 function budgetBar(before, after, budget) {
   const max = Math.max(before, after, budget) * 1.08, w = v => Math.min(100, v / max * 100).toFixed(1) + "%";
   return `<div class="bbar"><i style="width:${w(before)};background:var(--red);opacity:.45"></i><i style="width:${w(after)};background:${after <= budget ? "var(--green)" : "var(--amber)"}"></i><span class="tick" style="left:${w(budget)}"></span></div>
@@ -668,31 +650,12 @@ function marketCharts() {
 let FILTER = "all", SELECTED = null;
 
 
-// ---------- heat-map, quick chips, guide ----------
-function drawHeat() {
-  if (!SMART) return;
-  const rows = SMART.rows.slice().sort((a, b) => (b.live_annual_pct ?? -999) - (a.live_annual_pct ?? -999));
-  const col = v => v === undefined || v === null ? "var(--panel2)"
-    : v >= 10 ? `color-mix(in srgb, var(--green) ${Math.min(70, 18 + v / 2)}%, var(--panel))`
-    : v >= 0 ? `color-mix(in srgb, var(--amber) 28%, var(--panel))`
-    : `color-mix(in srgb, var(--red) ${Math.min(70, 22 + -v / 2)}%, var(--panel))`;
-  $("#heat").innerHTML = rows.map(r => `<button class="tile" data-tile="${r.id}" style="background:${col(r.live_annual_pct)}" title="${esc(r.name)}: ${VERDICT[r.verdict]}">
-    <span class="tn">${esc(short(r.name))}</span><b>${r.live_annual_pct === undefined ? "new" : pct(r.live_annual_pct, 0) + "/yr"}</b>
-    <span class="tv">${VERDICT[r.verdict]}</span></button>`).join("");
-  $$("#heat [data-tile]").forEach(t => t.onclick = () => { FILTER = "all"; drawSmart(); smartDetail(+t.dataset.tile); $("#smartDetail").scrollIntoView({behavior: "smooth", block: "start"}); });
-}
+// ---------- quick amount chips ----------
 $$(".qchips").forEach(g => g.querySelectorAll("button").forEach(b => b.onclick = () => {
   $("#" + g.dataset.for).value = b.textContent.replace(/,/g, "");
   g.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
   if (g.dataset.run) $("#" + g.dataset.run).click();
 }));
-document.addEventListener("click", e => {
-  if (e.target.closest("[data-guide]")) $("#guide").hidden = false;
-  if (e.target.closest("[data-guide-close]") || e.target.id === "guide") $("#guide").hidden = true;
-  const sc = e.target.closest("[data-scroll]"); if (sc) $("#" + sc.dataset.scroll).scrollIntoView({behavior: "smooth", block: "start"});
-});
-document.addEventListener("keydown", e => { if (e.key === "Escape") $("#guide").hidden = true; });
-
 // ---------- boot ----------
 function go(tab) {
   $$("#tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
