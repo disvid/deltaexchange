@@ -4,29 +4,33 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Autopilot · Risk guard for Delta traders</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=5">
 </head>
 <body>
-<header>
+<div class="shell">
+<aside class="rail">
   <div class="brand">
-    <svg class="logo" viewBox="0 0 26 26" aria-hidden="true"><path d="M3 21 13 3l10 18z" fill="none" stroke="#7c5cff" stroke-width="2.2" stroke-linejoin="round"/><path d="M8.5 16.5h9" stroke="#2ebd85" stroke-width="2.2" stroke-linecap="round"/></svg>
-    <h1>Autopilot</h1><span class="demo">Testnet</span>
-    <span class="tagline">Risk guard for Delta traders: before you subscribe, and while you sleep</span>
+    <svg class="logo" viewBox="0 0 26 26" aria-hidden="true"><path class="l1" d="M3 21 13 3l10 18z"/><path class="l2" d="M8.5 16.5h9"/></svg>
+    <div><h1>Autopilot</h1><span class="sub">Overnight risk guard</span></div>
   </div>
-  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><div id="badges" class="badges"></div><button id="theme" type="button">Light</button></div>
-</header>
-
-<nav id="tabs">
-  <span class="navlabel">Your day with Autopilot</span>
-  <button data-tab="smart" class="on step"><i>1</i> Pick a strategy</button>
-  <button data-tab="away" class="step"><i>2</i> Tonight's positions</button>
-  <button data-tab="protect" class="step"><i>3</i> Protect the night</button>
-  <button data-tab="brief" class="step"><i>4</i> Morning brief</button>
-  <span class="navlabel sep">More</span>
-  <button data-tab="bot">Bot Gateway</button>
-  <button data-tab="replay">Replay a real night</button>
-  <button data-tab="value">For Delta</button>
-</nav>
+  <nav id="tabs">
+    <span class="navlabel">Your day</span>
+    <button data-tab="smart" class="on step"><i>1</i><span>Pick a strategy</span></button>
+    <button data-tab="away" class="step"><i>2</i><span>Tonight's positions</span></button>
+    <button data-tab="protect" class="step"><i>3</i><span>Protect the night</span></button>
+    <button data-tab="brief" class="step"><i>4</i><span>Morning brief</span></button>
+    <span class="navlabel sep">Tools</span>
+    <button data-tab="bot"><span>Bot Gateway</span></button>
+    <button data-tab="replay"><span>Replay a real night</span></button>
+    <button data-tab="value"><span>For Delta</span></button>
+  </nav>
+  <div class="railfoot">
+    <div id="badges" class="badges"></div>
+    <span class="demo">Testnet</span>
+    <button id="theme" type="button">Light</button>
+  </div>
+</aside>
+<div class="work">
 <div id="strip" class="strip">
   <span id="sLive"><i class="dot"></i>Connecting to Delta…</span>
   <span id="sKey"></span>
@@ -201,6 +205,8 @@
 </section>
 </main>
 <footer>Prototype for the Delta Exchange × Techfest hackathon · Team Pengus · Not investment advice · Orders go to Delta testnet or stay as a dry run</footer>
-<script src="/static/app.js"></script>
+</div>
+</div>
+<script src="/static/app.js?v=3"></script>
 </body>
 </html>
