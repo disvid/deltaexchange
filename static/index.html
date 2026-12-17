@@ -4,14 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Autopilot · Risk guard for Delta traders</title>
-<link rel="stylesheet" href="/static/style.css?v=5">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css?v=7">
 </head>
 <body>
 <div class="shell">
 <aside class="rail">
   <div class="brand">
     <svg class="logo" viewBox="0 0 26 26" aria-hidden="true"><path class="l1" d="M3 21 13 3l10 18z"/><path class="l2" d="M8.5 16.5h9"/></svg>
-    <div><h1>Autopilot</h1><span class="sub">Overnight risk guard</span></div>
+    <div><h1>Autopilot</h1><span class="sub">Risk guard for Delta</span></div>
   </div>
   <nav id="tabs">
     <span class="navlabel">Your day</span>
@@ -36,149 +37,173 @@
   <span id="sKey"></span>
   <span id="sOrder"></span>
   <span class="grow"></span>
-  <div class="seg" id="viewSeg" title="Simple shows the answer; Detailed adds every chart and table"><button data-view="simple">Simple</button><button data-view="detailed">Detailed</button></div>
-  <div class="judgewrap"><button id="judge" class="judge" type="button">Judge mode ▾</button>
+  <div class="judgewrap"><button id="judge" class="judge" type="button">Judge mode</button>
     <div id="judgeMenu" class="judgemenu" hidden>
-      <p class="hint">One click each. Every number is recomputed live.</p>
-      <button data-demo="broke">1 · Joined a strategy on 18 Oct: when would we have warned?</button>
-      <button data-demo="night">2 · A risky night: short BTC strangle, ₹1,000 budget</button>
-      <button data-demo="fed">3 · Same night, but the Fed decides tonight</button>
-      <button data-demo="replay">4 · Replay the 9 Dec Fed night on real prices</button>
-      <button data-demo="delta">5 · What Delta gets</button>
+      <p class="hint">Each runs live on Delta's data.</p>
+      <button data-demo="broke">Joined ETH Consistent Strangles on 18 Oct: when would we have warned?</button>
+      <button data-demo="night">A risky night: short BTC strangle, ₹1,000 budget</button>
+      <button data-demo="fed">The same night, with a Fed decision</button>
+      <button data-demo="replay">Replay the 9 Dec Fed night on real prices</button>
+      <button data-demo="delta">What Delta gets</button>
     </div></div>
 </div>
 
 <main>
+<section id="smart" class="tab">
+  <header class="page">
+    <p class="stepno">Step 1 of 4</p>
+    <h1>Pick a strategy</h1>
+    <p class="lede">Delta's Marketplace ranks strategies by their last 7 days. Here each one is judged on its whole live record and on what its subscribers actually made.</p>
+  </header>
+  <p class="fact" id="smartFact">Reading Delta's Marketplace…</p>
+  <div class="split">
+    <div class="pane">
+      <div class="panehead">
+        <div id="smartFilter" class="chips"></div>
+        <label class="inline small">Bad month I could live with ₹<input id="sBudget" type="number" value="10000" min="100" step="1000"></label>
+        <button id="runSmart" hidden>Check</button>
+      </div>
+      <div id="smartTable"></div>
+      <p class="hint src" id="smartSrc"></p>
+    </div>
+    <div id="smartDetail" class="pane decision"><p class="hint">Choose a strategy on the left.</p></div>
+  </div>
+  <div id="watchWrap"><h2 class="sec">Strategies you follow</h2><div id="watchOut" class="stack"></div></div>
+  <div class="nextbar"><button class="primary" data-go="away">Continue to tonight's positions</button></div>
+  <div id="heroStats" hidden></div><div id="smartSummary" hidden></div><div id="smartCharts" hidden></div><div id="heat" hidden></div>
+</section>
+
 <section id="away" class="tab" hidden>
-  <div class="cols">
-    <div class="card">
-      <h2>Your positions</h2>
+  <header class="page">
+    <p class="stepno">Step 2 of 4</p>
+    <h1>Tonight's positions</h1>
+    <p class="lede">What you will hold while you are away, and the most you are willing to lose by morning.</p>
+  </header>
+  <div class="split even">
+    <div class="pane">
+      <h2>What you hold</h2>
       <div class="row">
         <button data-preset="strangle">Short strangle</button>
         <button data-preset="call">Short call</button>
-        <button data-preset="perp">Long BTC perp</button>
-        <button id="import">Import the connected Delta account</button>
+        <button data-preset="perp">Long BTC perpetual</button>
+        <button id="import">Import from my Delta account</button>
       </div>
-      <table id="positions"><thead><tr><th>Contract</th><th>Lots (− = short)</th><th></th></tr></thead><tbody></tbody></table>
-      <div class="row">
+      <table id="positions"><thead><tr><th>Contract</th><th>Lots (negative = short)</th><th></th></tr></thead><tbody></tbody></table>
+      <div class="row addrow">
         <select id="und"><option>BTC</option><option>ETH</option></select>
         <select id="contract"></select>
         <input id="lots" type="number" value="-100" step="10">
         <button id="add">Add</button>
       </div>
       <p class="hint" id="account"></p>
-
-      <h3>Going offline?</h3>
+      <div id="tonightSubs"></div>
+    </div>
+    <div class="pane">
+      <h2>Your limits</h2>
       <label>Most I can lose by morning (₹) <input id="budget" type="number" value="2000" min="1" step="100"></label>
-      <label>Away until (IST) <input id="wake" type="time" value="08:00"></label>
-
-      <h3>Test a market scenario</h3>
-      <label>Move size × <output id="mmOut">1.0</output><input id="mm" type="range" min="0.5" max="3" step="0.1" value="1"></label>
-      <label>IV jump <output id="ivOut">model</output><input id="iv" type="range" min="-5" max="100" step="5" value="-5"></label>
+      <span class="qchips" data-for="budget"><button>500</button><button>1,000</button><button>2,000</button><button>5,000</button></span>
+      <label>I'm back at (IST) <input id="wake" type="time" value="08:00"></label>
       <div class="row">
         <label class="inline"><input type="checkbox" class="ev" value="FOMC"> Fed decision tonight</label>
         <label class="inline"><input type="checkbox" class="ev" value="CPI"> US CPI tonight</label>
       </div>
-      <button id="arm" class="primary">Arm Away Mode: protect the night →</button>
-    </div>
-    <div class="stack">
-      <div class="card" id="tonightSubs"><h2>Your strategies tonight</h2><p class="hint">Strategies you follow from step 1 show here, with any trade they have open right now.</p></div>
-      <div class="card"><h2>How tonight works</h2>
-        <ol class="why"><li>Add what you hold (or import it from Delta) and say how much you can lose by morning.</li>
-        <li>Autopilot predicts tonight's move range and finds your worst plausible loss.</li>
-        <li>If that breaks your budget, it picks the cheapest protection: stop orders on Delta or an option hedge.</li>
-        <li>In the morning you get one brief: what moved, what fired, and how your strategies did.</li></ol></div>
+      <details><summary>Stress-test the night</summary>
+        <label>Move size × <output id="mmOut">1.0</output><input id="mm" type="range" min="0.5" max="3" step="0.1" value="1"></label>
+        <label>Implied volatility jump <output id="ivOut">model</output><input id="iv" type="range" min="-5" max="100" step="5" value="-5"></label>
+      </details>
+      <button id="arm" class="primary big">Check tonight's risk</button>
     </div>
   </div>
 </section>
 
 <section id="protect" class="tab" hidden>
-  <div id="result" class="stack">
-    <div class="card empty">Set up tonight in step 2, then press <b>Arm Away Mode</b>.</div>
-  </div>
-  <div class="nextbar"><button data-go="away">← Change tonight's positions</button><button class="primary" data-go="brief">Next: Morning brief →</button></div>
-</section>
-
-<section id="smart" class="tab">
-  <div class="hero">
-    <div class="kicker">Delta Algo Marketplace · live</div>
-    <h1 class="headline">Delta's card shows the last 7 days.<br><span>Subscribe Guard shows what subscribers actually got.</span></h1>
-    <div id="heroStats" class="herostats"></div>
-  </div>
-  <div class="card">
-    <h2>Subscribe Guard: before you join, and after</h2>
-    <p class="hint">Delta's Algo Marketplace sorts strategies by the last 7 days, and shows backtest returns when a strategy is new. Subscribe Guard checks every strategy against its own live trades from Delta's public Marketplace data, then says whether to join, how, and with how much.</p>
-    <div class="row">
-      <label class="inline">Worst month I can accept (₹) <input id="sBudget" type="number" value="10000" min="100" step="500"></label>
-      <button id="runSmart" class="primary">Check every strategy</button>
-      <span id="smartSrc" class="hint"></span>
-    </div>
-    <div id="smartSummary" class="stats"></div>
-  </div>
-  <div id="smartCharts"></div>
-  <div class="cols wide">
-    <div class="card"><div id="smartTable" class="empty">Press “Check every strategy”.</div></div>
-    <div id="smartDetail" class="stack"><div class="card empty">Pick a strategy to see why.</div></div>
-  </div>
-  <h2 style="margin-top:22px">Strategies you follow</h2>
-  <div id="watchOut" class="stack"></div>
-  <div class="nextbar"><span class="hint">Following a strategy, or holding your own positions tonight?</span><button class="primary" data-go="away">Next: Tonight's positions →</button></div>
-</section>
-
-<section id="bot" class="tab" hidden>
-  <div class="cols">
-    <div class="card">
-      <h2>A TradingView bot fires while you sleep</h2>
-      <p class="hint">Uses the positions and budget from Away Mode. The gateway allows, caps, holds or blocks each order.</p>
-      <label>Underlying <select id="bUnd"><option>BTC</option><option>ETH</option></select></label>
-      <label>Contract <select id="bContract"></select></label>
-      <label>Side <select id="bSide"><option value="sell">sell</option><option value="buy">buy</option></select></label>
-      <label>Lots <input id="bLots" type="number" value="50" min="1"></label>
-      <label>Ask me above (lots) <input id="bApprove" type="number" value="100" min="0"></label>
-      <button id="fire" class="primary">Send bot signal</button>
-      <h3>Real TradingView webhook</h3>
-      <p class="hint">POST to <code id="hook"></code> with body</p>
-      <pre>{"secret":"…","symbol":"BTCUSD","side":"sell","lots":10}</pre>
-    </div>
-    <div id="botOut" class="stack"><div class="card empty">No signals yet.</div></div>
-  </div>
+  <header class="page">
+    <p class="stepno">Step 3 of 4</p>
+    <h1 id="protectTitle">Protect the night</h1>
+    <p class="lede">The worst plausible loss until you are back, and the cheapest way to keep it inside your budget.</p>
+  </header>
+  <div id="result" class="stack"><div class="pane empty">Set up tonight in step 2, then choose <b>Check tonight's risk</b>.</div></div>
+  <div class="nextbar"><button data-go="away">Change tonight's positions</button><button class="primary" data-go="brief">Continue to the morning brief</button></div>
 </section>
 
 <section id="brief" class="tab" hidden>
-  <div class="card">
-    <h2>Morning brief: your night and your strategies</h2>
-    <button id="loadBrief">Refresh brief</button>
-    <div id="briefOut"></div>
+  <header class="page">
+    <p class="stepno">Step 4 of 4</p>
+    <h1>Morning brief</h1>
+    <p class="lede">What happened while you were away, and whether each strategy you follow is behaving normally for itself.</p>
+  </header>
+  <div class="row"><button id="loadBrief">Refresh</button></div>
+  <div id="briefOut"></div>
+</section>
+<section id="bot" class="tab" hidden>
+  <header class="page"><h1>Bot gateway</h1><p class="lede">A TradingView bot fires while you sleep. Each order is allowed, capped, held for you, or blocked.</p></header>
+  <div class="cols">
+    <div class="card">
+      <h2>A bot signal arrives</h2>
+      <p class="hint">Checked against tonight's positions and budget from step 2.</p>
+      <div class="fgrid">
+        <label>Underlying <select id="bUnd"><option>BTC</option><option>ETH</option></select></label>
+        <label>Side <select id="bSide"><option value="sell">sell</option><option value="buy">buy</option></select></label>
+        <label class="full">Contract <select id="bContract"></select></label>
+        <label>Lots <input id="bLots" type="number" value="50" min="1"></label>
+        <label>Ask me above (lots) <input id="bApprove" type="number" value="100" min="0"></label>
+      </div>
+      <button id="fire" class="primary wide">Send bot signal</button>
+      <details><summary>Connect a real TradingView alert</summary>
+        <p class="hint">Send a POST to <code id="hook"></code> with this body:</p>
+        <pre>{"secret":"…","symbol":"BTCUSD","side":"sell","lots":10}</pre>
+      </details>
+    </div>
+    <div id="botOut" class="stack"><div class="card empty">Send a signal to see whether Autopilot lets it through.</div></div>
   </div>
 </section>
 
+
 <section id="replay" class="tab" hidden>
+  <header class="page"><h1>Replay a real night</h1><p class="lede">Real Delta 5-minute prices. The model only sees what it would have seen before you went to sleep.</p></header>
   <div class="cols">
     <div class="card">
-      <h2>Replay a past night</h2>
-      <p class="hint">Real Delta 5-minute mark prices. The model only sees data from before you went to sleep.</p>
-      <label>Asset <select id="rUnd"><option>ETH</option><option>BTC</option></select></label>
-      <label>Evening of <input id="rDate" type="date" value="2026-11-17"></label>
-      <label>Asleep at <input id="rSleep" type="time" value="23:40"></label>
-      <label>Awake at <input id="rWake" type="time" value="08:00"></label>
-      <label>Short call strike <input id="rCall" type="number" value="1840" placeholder="auto"></label>
-      <label>Short put strike <input id="rPut" type="number" value="1700" placeholder="auto"></label>
-      <label>Lots each <input id="rLots" type="number" value="100" min="1"></label>
-      <label>Loss budget (₹) <input id="rBudget" type="number" value="500" min="1"></label>
-      <button id="runReplay" class="primary">Replay the night</button>
+      <h2>The night</h2>
+      <div class="fgrid">
+        <label>Asset <select id="rUnd"><option>ETH</option><option>BTC</option></select></label>
+        <label>Evening of <input id="rDate" type="date" value="2026-11-17"></label>
+        <label>Asleep at <input id="rSleep" type="time" value="23:40"></label>
+        <label>Awake at <input id="rWake" type="time" value="08:00"></label>
+      </div>
+      <h2 class="gap">The position</h2>
+      <div class="fgrid">
+        <label>Short call strike <input id="rCall" type="number" value="1840" placeholder="auto"></label>
+        <label>Short put strike <input id="rPut" type="number" value="1700" placeholder="auto"></label>
+        <label>Lots each <input id="rLots" type="number" value="100" min="1"></label>
+        <label>Loss budget (₹) <input id="rBudget" type="number" value="500" min="1"></label>
+      </div>
+      <button id="runReplay" class="primary wide">Replay the night</button>
     </div>
-    <div id="replayOut" class="stack"><div class="card empty">Defaults are the night in our Round 1 story: 17–18 November, ETH.</div></div>
+    <div id="replayOut" class="stack"><div class="card empty">The defaults are 17–18 November on ETH, the night from our Round 1 story.</div></div>
   </div>
 </section>
 
 <section id="value" class="tab" hidden>
+  <header class="page"><h1>What Delta gets</h1><p class="lede">One layer on Delta's existing APIs: Marketplace data, the option chain and native stop orders.</p></header>
   <div class="card">
-    <h2>What Delta gets</h2>
-    <p class="hint">One layer on top of Delta's existing APIs: Marketplace data, the option chain and native stop orders. No new infrastructure.</p>
-    <div id="deltaValue"></div>
+        <div id="deltaValue"></div>
   </div>
   <div class="card">
-    <h2>Why it needs AI: picking the nights</h2>
+    <h2>What it could earn Delta</h2>
+    <p class="hint" id="valueBasis">Change the assumptions below.</p>
+    <div class="row">
+      <label class="inline">Traders using it each night <input id="nTraders" type="number" value="1000" min="0" step="100"></label>
+      <label class="inline">Nights flagged (%) <input id="flagPct" type="number" value="20" min="0" max="100"></label>
+      <label class="inline">Who accept the hedge (%) <input id="takePct" type="number" value="40" min="0" max="100"></label>
+    </div>
+    <div id="valueOut" class="stats"></div>
+  </div>
+  <div class="card">
+    <h2>Model report card (unseen data)</h2>
+    <div id="modelCard"></div>
+  </div>
+  <div class="card">
+    <h2>Does the model pick the right nights?</h2>
     <p class="hint">Sells a strangle every night and compares hedging policies. Price moves are real Delta candles; option prices are modelled (Black-Scholes on trailing volatility), so treat the figures as a comparison, not a track record.</p>
     <div class="row">
       <select id="vUnd"><option>BTC</option><option>ETH</option></select>
@@ -191,23 +216,12 @@
     </div>
     <div id="btOut"></div>
   </div>
-  <div class="card">
-    <h2>Value for Delta</h2>
-    <p class="hint">Change the assumptions. Hedge size and fee come from your last Away Mode plan.</p>
-    <label class="inline">Traders using Away Mode each night <input id="nTraders" type="number" value="1000" min="0" step="100"></label>
-    <label class="inline">Share of nights flagged (%) <input id="flagPct" type="number" value="20" min="0" max="100"></label>
-    <label class="inline">Share who accept the hedge (%) <input id="takePct" type="number" value="40" min="0" max="100"></label>
-    <div id="valueOut" class="stats"></div>
-  </div>
-  <div class="card">
-    <h2>Model report card (unseen data)</h2>
-    <div id="modelCard"></div>
-  </div>
 </section>
 </main>
+
 <footer>Prototype for the Delta Exchange × Techfest hackathon · Team Pengus · Not investment advice · Orders go to Delta testnet or stay as a dry run</footer>
 </div>
 </div>
-<script src="/static/app.js?v=3"></script>
+<script src="/static/app.js?v=7"></script>
 </body>
 </html>

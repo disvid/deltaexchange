@@ -29,9 +29,11 @@ function chart(xs, series, {xfmt, budget, height = 260} = {}) {
   const x = v => L + (v - xs[0]) / (xs.at(-1) - xs[0] || 1) * (W - L - R);
   const y = v => T + (hi - v) / (hi - lo) * (H - T - B);
   let g = "";
-  for (let i = 0; i <= 4; i++) {
-    const v = lo + (hi - lo) * i / 4;
+  const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw / INR || 1)) / INR;
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(v => v >= raw) || raw;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
     g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${inr(v)}</text>`;
+  for (let i = 0; i <= 4; i++) {
     const xv = xs[0] + (xs.at(-1) - xs[0]) * i / 4;
     g += `<text x="${x(xv)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === 4 ? "end" : "middle"}">${xfmt(xv)}</text>`;
   }
@@ -99,40 +101,39 @@ const px = v => "$" + (+v).toLocaleString("en-US", {maximumFractionDigits: +v < 
 const ACTION = {NO_ACTION: "No hedge needed", HEDGE: "Protect tonight", RESIZE: "Reduce size", PAUSE: "Pause new entries"};
 
 function resultCard(u) {
-  const p = u.prediction, a = u.assessment, h = a.hedge, r = a.resize;
-  const series = [{name: "Your positions", color: "var(--red)", y: a.curve}];
-  if (h && a.action === "HEDGE") series.push({name: "With hedge", color: "var(--green)", y: h.curve});
+  const p = u.prediction, a = u.assessment, h = a.hedge, r = a.resize, n = a.night_plan;
+  const recNP = a.action === "HEDGE" && a.recommend === "NIGHT_PLAN";
+  const opts = [];
+  if (n && n.meets_budget && a.action === "HEDGE") opts.push({best: recNP, title: "Stop orders on Delta",
+    sub: `Cost nothing unless the price moves. Worst case ${inr(Math.max(n.worst_usd, n.whipsaw_usd))}; ${inr(n.gap_worst_usd)} if the price jumps straight through a stop.`,
+    rows: n.legs.map(l => [`${l.side === "sell" ? "Sell" : "Buy"} ${l.lots} ${esc(l.symbol)}`, `if the price ${l.side === "sell" ? "falls" : "rises"} to ${px(l.stop_price)} (${l.trigger_pct > 0 ? "+" : ""}${l.trigger_pct.toFixed(1)}%)`]),
+    btn: `<button class="primary wide" data-plan="${n.plan_id}">Place ${n.legs.length} stop orders on Delta</button><button class="link" data-cancel="${n.plan_id}">Cancel them</button>`});
+  if (h && h.meets_budget && a.action === "HEDGE") opts.push({best: !recNP, title: `Option hedge for ${inr(h.upfront_usd)}`,
+    sub: `Caps the worst case at ${inr(h.worst_usd)}, even on a jump. Costs about ${inr(h.quiet_cost_usd)} if the night is quiet.`,
+    rows: h.legs.map(l => [`Buy ${l.lots} ${esc(l.symbol)}`, `limit ${px(l.price)}, ${inr(l.premium_usd)}`]),
+    btn: `<button class="primary wide" data-plan="${h.plan_id}">Buy the hedge on Delta for ${inr(h.upfront_usd)}</button>`});
+  if (r && (a.action === "HEDGE" || a.action === "RESIZE")) opts.push({best: a.action === "RESIZE", title: `Close ${r.close_pct}% tonight`,
+    sub: `Reduce-only orders. Worst case ${inr(r.worst_usd)}.`,
+    rows: r.legs.map(l => [`${l.lots > 0 ? "Buy" : "Sell"} ${Math.abs(l.lots)} ${esc(l.symbol)}`, `limit ${px(l.price)}`]),
+    btn: `<button class="primary wide" data-plan="${r.plan_id}">Place reduce-only orders</button>`});
+  const opt = o => `<div class="plan ${o.best ? "best" : ""}"><h3>${o.title}</h3><p class="hint">${o.sub}</p>
+    <table>${o.rows.map(([x, y]) => `<tr><td>${x}</td><td>${y}</td></tr>`).join("")}</table>${o.btn}</div>`;
+  const best = opts.find(o => o.best), others = opts.filter(o => !o.best);
+  const series = [{name: "As you are", color: "var(--red)", y: a.curve}];
+  if (h && a.action === "HEDGE") series.push({name: "With the hedge", color: "var(--green)", y: h.curve});
   if (r && a.action !== "NO_ACTION") series.push({name: `After closing ${r.close_pct}%`, color: "var(--amber)", y: r.curve});
-  let options = "";
-  const n = a.night_plan, recNP = a.recommend === "NIGHT_PLAN";
-  if (n && n.meets_budget && a.action === "HEDGE") options += `<div class="option ${recNP ? "best" : "detail"}"><b>${recNP ? "Recommended: " : "Or "}Night Plan: stop orders on Delta, ₹0 unless the price moves</b>
-    <table>${n.legs.map(l => `<tr><td>${l.side === "sell" ? "Sell" : "Buy"} ${l.lots} × ${esc(l.symbol)}</td><td>if price ${l.side === "sell" ? "falls to" : "rises to"} $${l.stop_price.toLocaleString()} (${l.trigger_pct > 0 ? "+" : ""}${l.trigger_pct.toFixed(1)}%)</td></tr>`).join("")}</table>
-    <p class="hint">Worst case ${inr(n.worst_usd)} on a steady move · ${inr(n.whipsaw_usd)} if a stop fires and the price turns back · ${inr(n.gap_worst_usd)} if the price jumps 1.5% through a trigger. The protection waits on Delta, so it works even if this app is offline.</p>
-    <button class="primary" data-plan="${n.plan_id}">Place Night Plan on Delta</button> <button data-cancel="${n.plan_id}">Cancel plan</button></div>`;
-  if (a.recommend_reason && a.action === "HEDGE") options = `<p><b>Why this choice:</b> ${esc(a.recommend_reason)}</p>` + options;
-  if (options) options += `<p class="hint simple-only">Switch to <b>Detailed</b> (top right) to see the other options, the chart and the model's reasoning.</p>`;
-  if (h && h.meets_budget && a.action === "HEDGE") options += `<div class="option ${recNP ? "detail" : "best"}"><b>${recNP ? "Or " : "Recommended: "}option hedge for ${inr(h.upfront_usd)}, cap at ${inr(h.worst_usd)}</b>
-    <table>${h.legs.map(l => `<tr><td>Buy ${l.lots} × ${esc(l.symbol)}</td><td>limit ${px(l.price)}</td><td>${inr(l.premium_usd)}</td></tr>`).join("")}</table>
-    <p class="hint">Cost if nothing happens ≈ ${inr(h.quiet_cost_usd)}. Twice the expected move: ${inr(a.stress_usd)} → ${inr(h.stress_usd)}.</p>
-    <button class="primary" data-plan="${h.plan_id}">Place hedge</button></div>`;
-  if (r && (a.action === "HEDGE" || a.action === "RESIZE")) options += `<div class="option ${a.action === "RESIZE" ? "best" : "detail"}"><b>${a.action === "RESIZE" ? "Recommended: " : "Or "}close ${r.close_pct}% (reduce-only), worst case ${inr(r.worst_usd)}</b>
-    <table>${r.legs.map(l => `<tr><td>${l.lots > 0 ? "Buy" : "Sell"} ${Math.abs(l.lots)} × ${esc(l.symbol)}</td><td>limit ${px(l.price)}</td></tr>`).join("")}</table>
-    <button data-plan="${r.plan_id}">Place reduce-only orders</button></div>`;
-  return `<div class="card">
-    <span class="tag ${a.action}">${ACTION[a.action]}</span> <b>${u.underlying}</b> <span class="hint">spot $${a.spot.toLocaleString()}</span>
-    <div class="stats">
-      <div class="stat"><small>Worst plausible loss by morning</small><b class="${a.worst_usd > u.budget_usd ? "red" : "teal"}">${inr(a.worst_usd)}</b></div>
-      <div class="stat"><small>Model move range (95%)</small><b>−${(p.down * 100).toFixed(1)}% / +${(p.up * 100).toFixed(1)}%</b></div>
-      <div class="stat"><small>If the move is 2× bigger</small><b>${inr(a.stress_usd)}</b></div>
-    </div>
-    <details class="detail"><summary>Why this range?</summary><p class="hint">24h annualised volatility ${(p.annual_vol * 100).toFixed(0)}%, IV jump tested +${(u.iv_shock * 100).toFixed(0)}%.
-      ${u.implied_move ? `Cross-check: Delta's option prices imply about ±${(u.implied_move * 100).toFixed(1)}% (2σ).` : ""}
-      Biggest drivers: ${p.drivers.map(d => `${d.name} (${d.effect > 0 ? "+" : ""}${d.effect.toFixed(2)} pts)`).join(", ")}.
-      ${p.events.concat(p.forced_events.map(n => ({name: n}))).map(e => `<b class="amber">${e.name} in window.</b>`).join(" ")}
-      ${p.unsure.map(x => `<b class="red">Unsure: ${esc(x)}.</b>`).join(" ")}</p></details>
-    <div class="detail">${chart(a.moves, series, {xfmt: v => (v > 0 ? "+" : "") + v.toFixed(1) + "%", budget: u.budget_usd})}</div>
-    ${a.hedge_info ? `<p class="hint detail">Searched ${a.hedge_info.considered.toLocaleString()} hedge combinations from the live order book; skipped ${a.hedge_info.skipped_thin} thin strikes.</p>` : ""}
-    ${options}</div>`;
+  return `${best ? opt(best) : ""}
+    ${a.recommend_reason && a.action === "HEDGE" ? `<p class="hint because">Why this one: ${esc(a.recommend_reason)}</p>` : ""}
+    ${others.length ? `<details><summary>Other ways to protect (${others.length})</summary>${others.map(opt).join("")}</details>` : ""}
+    <details><summary>How we got the ${u.underlying} range</summary>
+      <p>The model expects ${u.underlying} (now $${a.spot.toLocaleString()}) to stay between −${(p.down * 100).toFixed(1)}% and +${(p.up * 100).toFixed(1)}% until you are back, 19 nights in 20. If the move is twice that, the loss would be ${inr(a.stress_usd)}.</p>
+      <p class="hint">Volatility over the last day ${(p.annual_vol * 100).toFixed(0)}% a year; implied volatility jump tested +${(u.iv_shock * 100).toFixed(0)}%.
+      ${u.implied_move ? `Delta's option prices imply about ±${(u.implied_move * 100).toFixed(1)}%.` : ""}
+      Biggest drivers: ${p.drivers.map(d => esc(d.name)).join(", ")}.
+      ${p.events.concat(p.forced_events.map(x => ({name: x}))).map(e => `<b class="amber">${esc(e.name)} tonight.</b>`).join(" ")}
+      ${p.unsure.map(x => `<b class="red">Unsure: ${esc(x)}.</b>`).join(" ")}</p>
+      ${chart(a.moves, series, {xfmt: v => (v > 0 ? "+" : "") + v.toFixed(1) + "%", budget: u.budget_usd})}
+    </details>`;
 }
 
 $("#arm").onclick = () => busy($("#arm"), $("#result"), async () => {
@@ -155,17 +156,19 @@ $("#arm").onclick = () => busy($("#arm"), $("#result"), async () => {
   const decision = !rec ? ["No action", "fits your budget", "OK"] : rec.action === "HEDGE" && rec.recommend === "NIGHT_PLAN" ? ["Night Plan", `${rec.night_plan.legs.length} stop orders on Delta · ₹0 unless it moves`, "NIGHT"]
     : rec.action === "HEDGE" ? ["Option hedge", `${inr(rec.hedge.upfront_usd)} up front`, "HEDGE"] : rec.action === "RESIZE" ? [`Close ${rec.resize.close_pct}%`, "reduce-only orders", "STAGGER"] : ["Pause", "no new entries tonight", "AVOID"];
   LAST_ARM = {d, recText, worst, after, decision};
-  $("#result").innerHTML = `<div class="card">
-      <p class="hint">${positions.filter(p => p.lots).length} position(s) · until ${ist(d.wake)}</p>
-      <div class="eq">
-        ${cell("Worst plausible loss tonight", inr(worst), "if you do nothing", worst > d.budget_usd ? "bad" : "good")}${arrow}
-        ${cell("With the recommendation", inr(after), rec ? "worst case" : "nothing to add", after <= d.budget_usd ? "good" : "bad")}${arrow}
-        ${cell("Your budget", inr(d.budget_usd), after <= d.budget_usd ? "✓ fits" : "✗ still over", "")}${arrow}
-        ${cell("Autopilot decides", decision[0], decision[1], "verdict " + decision[2])}</div>
+  const over = worst > d.budget_usd;
+  $("#protectTitle").textContent = `Tonight, until ${new Date(d.wake * 1000).toLocaleTimeString("en-IN", {timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit"})}`;
+  $("#result").innerHTML = `<div class="pane answercard">
+      <div class="nums">
+        <div><span>Worst plausible loss if you do nothing</span><b class="${over ? "red" : "teal"}">${inr(worst)}</b></div>
+        ${rec ? `<div><span>With our recommendation</span><b class="${after <= d.budget_usd ? "teal" : "amber"}">${inr(after)}</b></div>` : ""}
+        <div><span>Your budget</span><b>${inr(d.budget_usd)}</b></div>
+      </div>
       ${budgetBar(worst, after, d.budget_usd)}
-      <p><b>${esc(recText)}</b></p>
-      <details><summary>Why? The full reasoning</summary><p>${esc(d.explanation)}</p><p class="hint">${src}.</p></details></div>`
-    + d.results.map(resultCard).join("") + `<div id="orders"></div>`;
+      <p class="answer">${esc(recText)}</p>
+      ${d.results.map(resultCard).join("")}
+      <details><summary>The full reasoning</summary><p>${esc(d.explanation)}</p><p class="hint">${src}.</p></details>
+    </div><div id="orders"></div>`;
   drawValue(); done("away"); go("protect");
 });
 
@@ -211,10 +214,15 @@ $("#fire").onclick = () => busy($("#fire"), $("#botOut"), async () => {
   const d = await api("/api/signal", {...scenario(), symbol: $("#bContract").value, side: $("#bSide").value,
     lots: +$("#bLots").value, approval_lots: +$("#bApprove").value});
   $("#botOut .empty")?.remove();
-  $("#botOut").insertAdjacentHTML("afterbegin", `<div class="card"><span class="tag ${d.verdict}">${d.verdict}</span>
-    <b>${$("#bSide").value} ${d.requested_lots} × ${esc($("#bContract").value)}</b>
-    <p>${esc(d.reason)}. ${d.verdict === "CAP" ? `Sending ${d.lots} lots instead.` : ""}</p>
-    <p class="hint">Worst overnight loss: ${inr(d.worst_before_usd)} now → ${inr(d.worst_after_usd)} after. Budget ${inr($("#budget").value / INR)}.</p>
+  const BOT = {ALLOW: "Allowed", CAP: "Capped", HOLD: "Held for you", BLOCK: "Blocked"};
+  const why = String(d.reason || ""), over = d.worst_after_usd > $("#budget").value / INR;
+  $("#botOut").insertAdjacentHTML("afterbegin", `<div class="card"><div class="whead"><span class="tag ${d.verdict}">${BOT[d.verdict] || d.verdict}</span>
+    <b>${$("#bSide").value} ${d.requested_lots} × ${esc($("#bContract").value)}</b></div>
+    <p class="answer">${esc(why.charAt(0).toUpperCase() + why.slice(1))}.${d.verdict === "CAP" ? ` Sending ${d.lots} lots instead.` : ""}</p>
+    <div class="nums small">
+      <div><span>Worst overnight loss now</span><b>${inr(d.worst_before_usd)}</b></div>
+      <div><span>If this order goes through</span><b class="${over ? "red" : "teal"}">${inr(d.worst_after_usd)}</b></div>
+      <div><span>Your budget</span><b>${inr($("#budget").value / INR)}</b></div></div>
     ${d.plan_id ? `<button data-plan="${d.plan_id}" class="primary">${d.verdict === "HOLD" ? "Approve and send" : "Send order"}</button>` : ""}</div>`);
 });
 
@@ -255,20 +263,29 @@ $("#runReplay").onclick = () => busy($("#runReplay"), $("#replayOut"), async () 
   const a = d.assessment, end = d.naked.at(-1), endH = d.hedged ? d.hedged.at(-1) : null;
   const series = [{name: "Unhedged", color: "var(--red)", y: d.naked}];
   if (d.hedged) series.push({name: "With Autopilot's hedge", color: "var(--green)", y: d.hedged});
-  const worstSeen = -Math.min(...d.naked);
-  $("#replayOut").innerHTML = `<div class="card"><h2>${ist(d.arm)} → ${ist(d.wake)}</h2>
-      <span class="tag ${a.action}">${ACTION[a.action]}</span><p>${esc(d.explanation)}</p>
-      <div class="stats">
-        <div class="stat"><small>Predicted worst loss</small><b>${inr(a.worst_usd)}</b></div>
-        <div class="stat"><small>Deepest loss that night</small><b>${inr(worstSeen)}</b></div>
-        <div class="stat"><small>Actual move</small><b>−${(d.actual.down * 100).toFixed(1)}% / +${(d.actual.up * 100).toFixed(1)}%</b></div></div>
-      ${chart(d.times, series, {xfmt: ist, budget: d.budget_usd})}</div>
-    <div class="card"><h2>Morning brief</h2>
-      <p>Worst moment: <b class="red">${inr(Math.min(...d.naked))}</b> unhedged at ${ist(d.times[d.naked.indexOf(Math.min(...d.naked))])}. ${d.underlying} moved ${(d.actual.close * 100).toFixed(2)}% while you slept. Unhedged, you woke to <b class="${end < 0 ? "red" : "teal"}">${inr(end)}</b>.
-      ${endH !== null ? `With the hedge: <b class="${endH < 0 ? "red" : "teal"}">${inr(endH)}</b>, so the hedge ${d.hedge_pnl_usd >= 0 ? "saved" : "cost"} ${inr(Math.abs(d.hedge_pnl_usd))}.` : "Autopilot added no hedge."}</p>
-      <table><tr><th>Contract</th><th>Lots</th><th>At bedtime</th><th>At wake-up</th></tr>
-      ${d.position.map(p => `<tr><td>${esc(p.symbol)}</td><td>${p.lots}</td><td>$${p.mark_then.toFixed(2)}</td><td>$${p.mark_wake.toFixed(2)}</td></tr>`).join("")}</table>
-      <p class="hint">Position is rebuilt from the strikes you chose. Hedge fills assume a 3% half-spread because past order books are not published.</p></div>`;
+  const lo = Math.min(...d.naked), loAt = ist(d.times[d.naked.indexOf(lo)]);
+  const loH = d.hedged ? Math.min(...d.hedged) : null, B = d.budget_usd;
+  const signed = v => (v > 0 ? "+" : "") + inr(v), cls = v => v < 0 ? "red" : "teal";
+  const answer = (a.action === "NO_ACTION" ? "Before bed the model saw no need to protect this night. "
+      : `Before bed the model said: ${ACTION[a.action].toLowerCase()}. `)
+    + `Unhedged, the worst moment was ${inr(lo)} at ${loAt.split(", ").pop()}, ${-lo > B ? "past" : "inside"} your ${inr(B)} budget`
+    + (loH !== null ? `; with the hedge it was ${inr(loH)}.` : ".");
+  $("#replayOut").innerHTML = `<div class="card answercard">
+      <div class="whead"><span class="tag ${a.action}">${ACTION[a.action]}</span><b>${d.underlying}, ${ist(d.arm)} → ${ist(d.wake)}</b></div>
+      <p class="answer">${esc(answer)}</p>
+      <div class="nums small">
+        <div><span>Model's worst case, before bed</span><b>${inr(a.worst_usd)}</b><em>19 nights in 20 stay inside this</em></div>
+        <div><span>Deepest loss that night</span><b class="${-lo > B ? "red" : "teal"}">${inr(lo)}</b><em>${loH !== null ? `with the hedge ${inr(loH)}` : "no hedge added"}</em></div>
+        <div><span>Woke up to</span><b class="${cls(end)}">${signed(end)}</b><em>${endH !== null ? `with the hedge ${signed(endH)}` : `${d.underlying} moved ${(d.actual.close * 100).toFixed(2)}%`}</em></div>
+      </div>
+      ${chart(d.times, series, {xfmt: ist, budget: B})}
+      ${endH !== null ? `<p class="hint">On this night the hedge ${d.hedge_pnl_usd >= 0 ? "saved" : "cost"} ${inr(Math.abs(d.hedge_pnl_usd))} by morning. It is insurance: it pays on the nights that break the budget.</p>` : ""}
+      <details><summary>The model's full reasoning</summary><p>${esc(d.explanation)}</p></details>
+      <details><summary>Contracts at bedtime and wake-up</summary>
+        <table><tr><th>Contract</th><th>Lots</th><th>At bedtime</th><th>At wake-up</th></tr>
+        ${d.position.map(p => `<tr><td>${esc(p.symbol)}</td><td>${p.lots}</td><td>$${p.mark_then.toFixed(2)}</td><td>$${p.mark_wake.toFixed(2)}</td></tr>`).join("")}</table>
+        <p class="hint">The position is rebuilt from the strikes you chose. Hedge fills assume a 3% half-spread, because past order books are not published.</p></details>
+    </div>`;
 });
 
 // ---------- backtest + value ----------
@@ -305,16 +322,35 @@ $("#runSweep").onclick = () => busy($("#runSweep"), $("#btOut"), async () => {
       <td>${inr(r.ai.total_usd)} vs ${inr(r.rnd.total_usd)}</td><td>${inr(r.never.total_usd)}</td></tr>`).join("")}</table>
     <p class="hint">Same modelled option prices as the single backtest; random = average of 500 draws of the same number of nights.</p>`;
 });
+let sampleHedge = null, sampleBusy = false;
+async function loadSampleHedge() {
+  // No plan from step 3 yet: size a hedge for a sample 100-lot BTC short strangle on tonight's live chain.
+  if (sampleHedge || sampleBusy) return; sampleBusy = true;
+  try {
+    const c = await chain("BTC"), opts = c.instruments.filter(i => i.kind !== "perp");
+    const expiry = [...new Set(opts.map(i => i.expiry))].find(e => e > Date.now() / 1000 + 20 * 3600);
+    const pick = (kind, t) => opts.filter(i => i.expiry === expiry && i.kind === kind).sort((a, b) => Math.abs(a.strike - t) - Math.abs(b.strike - t))[0];
+    const legs = [pick("call", c.spot * 1.02), pick("put", c.spot * 0.98)].filter(Boolean).map(i => ({symbol: i.symbol, lots: -100}));
+    const d = await api("/api/away", {positions: legs, budget_inr: 1000, wake: "08:00", move_multiplier: 1, iv_shock: null, events: [], session_id: ""});
+    sampleHedge = d.results.map(u => u.assessment.hedge).find(h => h && h.legs) || null;
+  } catch (e) { /* leave the note below */ }
+  sampleBusy = false; drawValue();
+}
 function drawValue() {
-  if (!lastHedge) { $("#valueOut").innerHTML = `<p class="hint">Arm Away Mode on a position that breaks its budget to get a real hedge size.</p>`; return; }
+  const h = lastHedge || sampleHedge;
+  $("#valueBasis").textContent = lastHedge ? "Hedge size and fees come from your plan in step 3. Change the assumptions below."
+    : "Hedge size and fees come from a sample 100-lot BTC short strangle on tonight's prices, with a ₹1,000 budget. Change the assumptions below.";
+  if (!h) { $("#valueOut").innerHTML = `<p class="hint">Sizing a sample hedge on Delta's live option chain…</p>`; loadSampleHedge(); return; }
+  const lastHedgeSaved = lastHedge; lastHedge = h;
   const fees = lastHedge.legs.reduce((s, l) => s + l.fees_usd, 0);
   const notional = lastHedge.legs.reduce((s, l) => s + l.notional_usd, 0) * 2;
   const hedges = +$("#nTraders").value * $("#flagPct").value / 100 * $("#takePct").value / 100 * 365;
-  const crore = usd => "₹" + (usd * INR / 1e7).toFixed(2) + " cr";
+  const crore = usd => "₹" + (usd * INR / 1e7).toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " cr";
   $("#valueOut").innerHTML = `<div class="stat"><small>Extra hedge orders a year</small><b>${Math.round(hedges * lastHedge.legs.length * 2).toLocaleString("en-IN")}</b></div>
     <div class="stat"><small>Extra options volume (notional)</small><b>${crore(notional * hedges)}</b></div>
     <div class="stat"><small>Extra fee revenue (excl. GST)</small><b>${crore(fees * hedges)}</b></div>
     <div class="stat"><small>Per hedge (entry + exit)</small><b>${inr(fees)} fees</b></div>`;
+  lastHedge = lastHedgeSaved;
 }
 ["#nTraders", "#flagPct", "#takePct"].forEach(s => $(s).oninput = drawValue);
 
@@ -339,60 +375,58 @@ function spark(eq, bt, days) {
   return `<svg class="spark" viewBox="0 0 ${W} ${H}">${g}</svg><div class="legend"><span><i style="background:var(--green)"></i>Live result on Delta</span>${bt ? `<span><i style="background:var(--amber)"></i>Pace the backtest promised</span>` : ""}</div>`;
 }
 function smartDetail(id) {
-  const r = SMART.rows.find(x => x.id === id);
-  $$("#smartTable tr.pick").forEach(tr => tr.classList.toggle("sel", +tr.dataset.id === id));
+  const r = SMART.rows.find(x => x.id === id); SELECTED = id;
+  $$("#smartTable .srow").forEach(b => b.classList.toggle("sel", +b.dataset.id === id));
+  const join = r.verdict === "OK" || r.verdict === "STAGGER";
+  const subs = r.subscriber_pnl_usd;
   const sim = r.sim || {};
-  $("#smartDetail").innerHTML = `<div class="card">
-    <div class="row"><span class="tag ${r.verdict}">${VERDICT[r.verdict]}</span><b>${esc(r.name)}</b><span class="hint">by ${esc(r.creator || "")} · ${(r.tags || []).slice(0, 3).map(esc).join(" · ")}</span></div>
-    ${truthStrip(r)}
-    ${r.equity ? spark(r.equity, r.backtest_annual_pct, r.live_days) : ""}
-    <div class="stats detail">
-      <div class="stat"><small>Live since launch</small><b>${pct(r.live_pct)}</b></div>
-      <div class="stat"><small>Backtest headline</small><b>${r.backtest_annual_pct === null ? "–" : r.backtest_annual_pct.toFixed(0) + "%/yr"}</b></div>
-      <div class="stat"><small>Subscribers in total</small><b class="${(r.subscriber_pnl_usd || 0) < 0 ? "red" : "teal"}">${usd0(r.subscriber_pnl_usd)}</b></div>
-      ${r.max_amount_inr ? `<div class="stat"><small>Size for your budget</small><b>₹${r.max_amount_inr.toLocaleString("en-IN")}</b></div>` : ""}
-    </div>
-    <h3>Why this verdict</h3>
-    <ol class="why">${r.reasons.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
-    ${r.verdict === "STAGGER" ? `<p class="hint">Join in parts: put a third in now and a third in each of the next two weeks. If it falls on the way, you buy that dip instead of buying the top.</p>` : ""}
-    ${r.night_share > 0.3 ? `<p class="hint">It trades while you sleep. Away Mode can cap your other positions on those nights.</p>` : ""}
+  $("#smartDetail").innerHTML = `
+    <span class="verdict big ${r.verdict}">${VERDICT[r.verdict]}</span>
+    <h2 class="dname">${esc(r.name)}</h2>
+    <p class="by">${esc(r.creator || "")}${r.tags && r.tags.length ? ", " + r.tags.slice(0, 2).map(esc).join(", ").toLowerCase() : ""}</p>
+    <p class="answer">${esc(r.headline)}.</p>
+    <dl class="facts">
+      <div><dt>Live since launch</dt><dd class="${(r.live_pct || 0) < 0 ? "red" : ""}">${pct(r.live_pct)}</dd><small>${r.live_days} days</small></div>
+      <div><dt>Backtest promised</dt><dd>${r.backtest_annual_pct === null ? "–" : Math.round(r.backtest_annual_pct) + "%"}</dd><small>a year</small></div>
+      <div><dt>Its subscribers made</dt><dd class="${(subs || 0) < 0 ? "red" : "teal"}">${usd0(subs)}</dd><small>in total, ${r.subscribers} people</small></div>
+    </dl>
+    ${join ? `<div class="sizebox"><p>Put in up to <b>₹${(r.max_amount_inr || 0).toLocaleString("en-IN")}</b>${r.verdict === "STAGGER" ? ", a third each week" : ""}.</p>
+      <p class="hint">Sized so a bad month, the worst 1 in 20, stays inside your ₹${(+$("#sBudget").value || 10000).toLocaleString("en-IN")}.${sim.p_loss !== undefined ? ` Chance of being down after 30 days: ${Math.round(sim.p_loss * 100)}%.` : ""}</p></div>`
+      : `<div class="sizebox warnbox"><p>${r.verdict === "WAIT" ? "Too little live history to size a subscription yet." : "We would not put new money in today."}</p></div>`}
     ${followForm(r)}
-    <p class="hint detail">Method: P&L per IST day from Delta's live trade list (per $1,000); 3,000 simulated 30-day months, resampling its own live days in 5-day blocks. Past live trades are evidence, not a promise.</p>
-  </div>`;
+    <details><summary>See the evidence</summary>
+      ${r.equity ? spark(r.equity, r.backtest_annual_pct, r.live_days) : ""}
+      <ol class="why">${r.reasons.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
+      <p class="hint">Delta's 7-day ranking puts it #${r.rank_7d} of ${SMART.rows.length}. Method: profit per IST day from Delta's live trade list, per $1,000; 3,000 simulated months built from its own live days. Past live trades are evidence, not a promise.</p>
+    </details>`;
   $("#follow").onclick = () => busy($("#follow"), $("#watchOut"), async () => {
-    const d = $("#fDate").value ? Date.parse($("#fDate").value + "T10:00:00+05:30") / 1000 : null;
-    const joined = d && d < Date.now() / 1000 - 3600 ? d : null;
+    const dt = $("#fDate").value ? Date.parse($("#fDate").value + "T10:00:00+05:30") / 1000 : null;
+    const joined = dt && dt < Date.now() / 1000 - 3600 ? dt : null;
     await api("/api/watch", {strategy_id: r.id, amount_inr: +$("#fAmt").value, budget_inr: +$("#sBudget").value || 10000, joined, plan: $("#fPlan").value});
     await drawWatch(); done("smart");
-    $("#watchOut").scrollIntoView({behavior: "smooth"});
+    $("#watchWrap").scrollIntoView({behavior: "smooth", block: "start"});
   });
 }
 function drawSmart() {
   const d = SMART, s = d.summary;
-  $("#smartSrc").textContent = (d.source === "live" ? "Live from Delta · " : "Saved copy · ") + ist(d.fetched_at);
-  const subs = d.rows.reduce((t, r) => t + (r.subscribers || 0), 0), aum = d.rows.reduce((t, r) => t + (r.aum_usd || 0), 0);
-  $("#heroStats").innerHTML = `<div><small>Copied into these strategies</small><b>$${Math.round(aum).toLocaleString("en-US")}</b></div>
-    <div><small>Traders copying</small><b>${subs.toLocaleString("en-IN")}</b></div>
-    <div><small>Strategies where subscribers lost money</small><b class="red">${s.subscribers_down} of ${s.strategies}</b></div>`;
-  $("#smartSummary").innerHTML = `
-    <div class="stat"><small>Strategy up, subscribers down</small><b class="amber">${s.strategy_up_subs_down}</b></div>
-    <div class="stat"><small>Live below half the backtest</small><b class="amber">${s.live_below_backtest} of ${s.strategies}</b></div>
-    <div class="stat"><small>Verdicts today</small><b>${s.verdicts.OK + s.verdicts.STAGGER} join · ${s.verdicts.AVOID + s.verdicts.WAIT} avoid or wait</b></div>`;
-  $("#smartCharts").innerHTML = marketCharts();
-  const show = r => FILTER === "all" || (FILTER === "join" ? r.verdict === "OK" || r.verdict === "STAGGER" : r.verdict === "AVOID" || r.verdict === "WAIT");
-  const cnt = f => d.rows.filter(r => f === "all" || (f === "join" ? r.verdict === "OK" || r.verdict === "STAGGER" : r.verdict === "AVOID" || r.verdict === "WAIT")).length;
-  $("#smartTable").className = "";
-  $("#smartTable").innerHTML = `<div class="chips">${[["all", "All"], ["join", "Worth joining"], ["avoid", "Avoid or wait"]].map(([f, l]) => `<button data-filter="${f}" class="${FILTER === f ? "on" : ""}">${l} <span>${cnt(f)}</span></button>`).join("")}</div>
-    <table class="smart"><tr><th>#</th><th>Strategy</th><th>Live result</th><th>Delta 7-day rank</th><th>Verdict</th><th>Live</th><th>Backtest</th><th>Subscribers</th><th>Size for you</th></tr>
-    ${d.rows.filter(show).map(r => `<tr class="pick" data-id="${r.id}"><td>${r.rank_smart}</td><td><b>${esc(r.name)}</b><br><span class="hint">${r.live_days} live days</span></td><td>${miniSpark(r.equity)}</td>
-      <td>#${r.rank_7d} <span class="hint">(${pct(r.last7_pct)})</span></td><td><span class="tag ${r.verdict}">${VERDICT[r.verdict]}</span></td>
-      <td>${pct(r.live_pct)}</td><td>${r.backtest_annual_pct === null ? "–" : r.backtest_annual_pct.toFixed(0) + "%/yr"}</td>
-      <td class="${(r.subscriber_pnl_usd || 0) < 0 ? "red" : "teal"}">${usd0(r.subscriber_pnl_usd)}</td>
-      <td>${r.max_amount_inr && r.verdict !== "AVOID" && r.verdict !== "WAIT" ? "₹" + r.max_amount_inr.toLocaleString("en-IN") : "–"}</td></tr>`).join("")}</table>`;
-  $$("#smartTable tr.pick").forEach(tr => tr.onclick = () => smartDetail(+tr.dataset.id));
-  $$("#smartTable [data-filter]").forEach(b => b.onclick = () => { FILTER = b.dataset.filter; drawSmart(); });
-  const first = d.rows.find(show);
-  if (first) smartDetail(first.id);
+  $("#smartSrc").textContent = (d.source === "live" ? "Live from Delta's Marketplace, " : "Saved copy of Delta's Marketplace, ") + ist(d.fetched_at);
+  $("#smartFact").innerHTML = `On Delta's own figures, subscribers are down in total on <b>${s.subscribers_down} of ${s.strategies}</b> strategies, and ${s.live_below_backtest} run at under half the return their backtest promised.`;
+  const join = r => r.verdict === "OK" || r.verdict === "STAGGER";
+  const show = r => FILTER === "all" || (FILTER === "join" ? join(r) : !join(r));
+  const n = f => d.rows.filter(r => f === "all" || (f === "join" ? join(r) : !join(r))).length;
+  $("#smartFilter").innerHTML = [["all", "All"], ["join", "Worth joining"], ["avoid", "Avoid for now"]]
+    .map(([f, l]) => `<button data-filter="${f}" class="${FILTER === f ? "on" : ""}">${l} <span>${n(f)}</span></button>`).join("");
+  $$("#smartFilter [data-filter]").forEach(b => b.onclick = () => { FILTER = b.dataset.filter; drawSmart(); });
+  $("#smartTable").innerHTML = `<div class="slist">${d.rows.filter(show).map(r => `
+    <button class="srow" data-id="${r.id}">
+      <span class="sname">${esc(r.name)}<small>${r.live_days ? r.live_days + " days live" : "new"}</small></span>
+      ${miniSpark(r.equity)}
+      <span class="sret ${(r.live_annual_pct ?? 0) < 0 ? "red" : ""}">${r.live_annual_pct === undefined ? "–" : pct(r.live_annual_pct, 0)}<small>a year, live</small></span>
+      <span class="verdict ${r.verdict}">${VERDICT[r.verdict]}</span>
+    </button>`).join("")}</div>`;
+  $$("#smartTable .srow").forEach(b => b.onclick = () => smartDetail(+b.dataset.id));
+  const sel = d.rows.find(r => r.id === SELECTED && show(r)) || d.rows.find(show);
+  if (sel) smartDetail(sel.id);
 }
 $("#runSmart").onclick = () => busy($("#runSmart"), $("#smartTable"), async () => {
   SMART = await api("/api/subscribe_smart?budget=" + encodeURIComponent($("#sBudget").value || 10000));
@@ -410,7 +444,7 @@ function watchPath(path, sim, flag) {
   const x = i => L + i / Math.max(path.length - 1, 1) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
   let g = `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--faint)"/>`;
   [lo, hi].forEach(v => g += `<text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${pct(v, 1)}</text>`);
-  if (floor !== null) g += `<line x1="${L}" x2="${W - R}" y1="${y(floor)}" y2="${y(floor)}" stroke="var(--red)" stroke-dasharray="6 4"/><text x="${W - R}" y="${y(floor) - 4}" text-anchor="end">normal worst dip (1 in 20)</text>`;
+  if (floor !== null) g += `<line x1="${L}" x2="${W - R}" y1="${y(floor)}" y2="${y(floor)}" stroke="var(--red)" stroke-dasharray="6 4"/><text x="${W - R}" y="${y(floor) + 13}" text-anchor="end">normal worst dip (1 in 20)</text>`;
   g += `<path d="${path.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join("")}" fill="none" stroke="${path.at(-1) < 0 ? "var(--red)" : "var(--green)"}" stroke-width="2"/>`;
   g += `<text x="${L}" y="${H - 3}">you joined</text><text x="${W - R}" y="${H - 3}" text-anchor="end">today</text>`;
   if (flag) { const fx = x(flag.day - 1), fy = y(path[flag.day - 1]);
@@ -418,19 +452,23 @@ function watchPath(path, sim, flag) {
   return `<svg class="spark" viewBox="0 0 ${W} ${H}">${g}</svg>`;
 }
 function watchCard(w) {
-  if (w.error) return `<div class="card"><b>${esc(w.name || "Strategy " + w.strategy_id)}</b>: ${esc(w.error)}</div>`;
+  if (w.error) return `<div class="pane"><b>${esc(w.name || "Strategy " + w.strategy_id)}</b>: ${esc(w.error)}</div>`;
   const [cls, label] = WSTATUS[w.status];
-  return `<div class="card">
-    <div class="row"><span class="tag ${cls}">${label}</span><b>${esc(w.name)}</b><span class="hint">₹${Math.round(w.amount_inr).toLocaleString("en-IN")} · ${w.plan === "now" ? "all at once" : "in 3 parts"} · joined ${ist(w.joined)}</span>
+  return `<div class="pane watch">
+    <div class="whead"><span class="verdict ${cls}">${label}</span><b>${esc(w.name)}</b>
+      <span class="hint">₹${Math.round(w.amount_inr).toLocaleString("en-IN")}, ${w.plan === "now" ? "all at once" : "in 3 parts"}, joined ${ist(w.joined)}</span>
       <button class="link" data-unwatch="${w.id}">Stop watching</button></div>
-    <p><b>${esc(w.action)}</b></p>
-    ${w.path.length > 1 ? watchPath(w.path, w.sim, w.first_flag) : ""}
-    <div class="stats">
-      <div class="stat"><small>Your money in</small><b>₹${w.deployed_inr.toLocaleString("en-IN")}</b></div>
-      <div class="stat"><small>Your P&L</small><b class="${w.pnl_inr < 0 ? "red" : "teal"}">${w.pnl_inr < 0 ? "−" : "+"}₹${Math.abs(w.pnl_inr).toLocaleString("en-IN")}</b></div>
-      <div class="stat"><small>Dip since you joined</small><b>${w.dip_pct.toFixed(1)}%</b></div></div>
-    <h3>Why</h3><ol class="why">${w.lines.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
-    ${w.tranches.length > 1 ? `<table class="detail"><tr><th>Part</th><th>Due</th><th>Amount</th><th>What happened</th></tr>${w.tranches.map(t => `<tr><td>${t.n}</td><td>${ist(t.due)}</td><td>₹${t.inr.toLocaleString("en-IN")}</td><td>${t.state === "in" ? "Added" : t.state === "skipped" ? "Skipped: " + esc(t.why) : "Upcoming"}</td></tr>`).join("")}</table>` : ""}
+    <p class="answer">${esc(w.action)}</p>
+    <div class="wgrid">
+      <div>${w.path.length > 1 ? watchPath(w.path, w.sim, w.first_flag) : ""}</div>
+      <dl class="facts tight">
+        <div><dt>Your result</dt><dd class="${w.pnl_inr < 0 ? "red" : "teal"}">${w.pnl_inr < 0 ? "−" : "+"}₹${Math.abs(w.pnl_inr).toLocaleString("en-IN")}</dd><small>on ₹${w.deployed_inr.toLocaleString("en-IN")} in</small></div>
+        <div><dt>Deepest dip since joining</dt><dd>${w.dip_pct.toFixed(1)}%</dd><small>${w.sim ? `normal is up to ${w.sim.dd95.toFixed(1)}%` : ""}</small></div>
+        ${w.first_flag ? `<div><dt>We would have warned you</dt><dd>${new Date(w.first_flag.time * 1000).toLocaleDateString("en-IN", {day: "numeric", month: "short"})}</dd><small>at ${w.first_flag.pnl_inr < 0 ? "−" : "+"}₹${Math.abs(w.first_flag.pnl_inr).toLocaleString("en-IN")}</small></div>` : ""}
+      </dl>
+    </div>
+    <details><summary>Why</summary><ol class="why">${w.lines.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
+    ${w.tranches.length > 1 ? `<table><tr><th>Part</th><th>Due</th><th>Amount</th><th>What happened</th></tr>${w.tranches.map(t => `<tr><td>${t.n}</td><td>${ist(t.due)}</td><td>₹${t.inr.toLocaleString("en-IN")}</td><td>${t.state === "in" ? "Added" : t.state === "skipped" ? "Skipped: " + esc(t.why) : "Upcoming"}</td></tr>`).join("")}</table>` : ""}</details>
   </div>`;
 }
 function bindWatch(el) {
@@ -443,13 +481,17 @@ async function drawWatch() {
   bindWatch($("#watchOut"));
 }
 function followForm(r) {
+  const join = r.verdict === "OK" || r.verdict === "STAGGER";
   const amt = Math.max(1000, Math.round((r.max_amount_inr || 20000) / 1000) * 1000);
-  return `<h3>Joined it, or about to?</h3>
-    <div class="row"><label class="inline">Amount ₹ <input id="fAmt" type="number" value="${amt}" min="100" step="1000"></label>
-      <label class="inline">Joined on <input id="fDate" type="date" value="${new Date().toISOString().slice(0, 10)}"></label>
-      <select id="fPlan"><option value="parts"${r.verdict === "STAGGER" ? " selected" : ""}>in 3 parts</option><option value="now"${r.verdict === "STAGGER" ? "" : " selected"}>all at once</option></select>
-      <button id="follow" class="primary">Watch it for me</button></div>
-    <p class="hint">Every check compares its new trades with what is normal for it, and tells you to hold, pause the next part, or exit. A past date replays this on its real trades.</p>`;
+  return `<div class="follow">
+    <div class="frow">
+      <label>Amount ₹<input id="fAmt" type="number" value="${amt}" min="100" step="1000"></label>
+      <label>Joining<select id="fPlan"><option value="parts"${r.verdict === "STAGGER" ? " selected" : ""}>in 3 parts</option><option value="now"${r.verdict === "STAGGER" ? "" : " selected"}>all at once</option></select></label>
+      <label>On<input id="fDate" type="date" value="${new Date().toISOString().slice(0, 10)}"></label>
+    </div>
+    <button id="follow" class="${join ? "primary" : ""} wide">Watch it after I join</button>
+    <p class="hint">It checks every new trade against what is normal for this strategy and tells you to hold, pause or exit. Pick a past date to replay that on its real trades.</p>
+  </div>`;
 }
 
 
@@ -508,13 +550,11 @@ async function drawDeltaValue() {
 // ---------- status strip, view switch, judge mode ----------
 function drawStrip(s) {
   const sp = s.spots || {};
-  const px = Object.entries(sp).map(([u, v]) => `${u} <b>$${Math.round(v).toLocaleString("en-US")}</b>`).join(" · ");
-  $("#sLive").innerHTML = px ? `<i class="dot ok"></i>Live on Delta: ${px} · ${new Date(s.spots_at * 1000).toLocaleTimeString("en-IN", {timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit"})} IST`
+  $("#sLive").innerHTML = Object.keys(sp).length ? `<i class="dot ok"></i>Live Delta prices ${Object.entries(sp).map(([u, v]) => `<span class="tick">${u} <b>$${Math.round(v).toLocaleString("en-US")}</b></span>`).join("")}`
     : `<i class="dot bad"></i>Delta prices unavailable`;
-  $("#sKey").innerHTML = s.can_send ? `<i class="dot ok"></i>Orders go to <b>Delta testnet</b> with our key`
-    : s.has_key ? `<i class="dot warn"></i>Key loaded · <b>dry run</b>: orders are signed, not sent`
-    : `<i class="dot warn"></i><b>Dry run</b>: no API key here`;
-  $("#sOrder").innerHTML = s.last_order ? `<i class="dot ok"></i>Last Delta order <b>#${s.last_order.id}</b> (${esc(s.last_order.kind)}, ${ist(s.last_order.time)})` : "";
+  $("#sKey").innerHTML = s.can_send ? `<i class="dot ok"></i>Orders go to Delta testnet`
+    : `<i class="dot warn"></i>Dry run: orders are built and signed, not sent`;
+  $("#sOrder").innerHTML = s.last_order ? `Last order <b>#${s.last_order.id}</b>, ${ist(s.last_order.time)}` : "";
 }
 function setView(v) {
   document.body.classList.toggle("simple", v === "simple");
@@ -522,7 +562,7 @@ function setView(v) {
   try { localStorage.setItem("autopilot-view", v); } catch (e) {}
 }
 $$("#viewSeg button").forEach(b => b.onclick = () => setView(b.dataset.view));
-setView((() => { try { return localStorage.getItem("autopilot-view") || "simple"; } catch (e) { return "simple"; } })());
+setView("detailed");
 $("#judge").onclick = e => { e.stopPropagation(); $("#judgeMenu").hidden = !$("#judgeMenu").hidden; };
 document.addEventListener("click", e => { if (!e.target.closest(".judgewrap")) $("#judgeMenu").hidden = true; });
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -567,7 +607,7 @@ function truthStrip(r) {
 function budgetBar(before, after, budget) {
   const max = Math.max(before, after, budget) * 1.08, w = v => Math.min(100, v / max * 100).toFixed(1) + "%";
   return `<div class="bbar"><i style="width:${w(before)};background:var(--red);opacity:.45"></i><i style="width:${w(after)};background:${after <= budget ? "var(--green)" : "var(--amber)"}"></i><span class="tick" style="left:${w(budget)}"></span></div>
-    <p class="hint">Faded red: worst case without protection · solid: with the recommendation · black tick: your budget</p>`;
+    `;
 }
 
 
@@ -625,7 +665,33 @@ function marketCharts() {
     <div class="card"><h2>Promise vs reality</h2><p class="hint">Each strategy's backtest return next to what it has made live, both per year. Most live dots sit far to the left of the promise.</p>${promiseChart(SMART.rows)}</div>
     <div class="card"><h2>What subscribers actually made</h2><p class="hint">Delta's own total P&L for each strategy's subscribers. Red bars: subscribers lost money in total.</p>${subsChart(SMART.rows)}</div></div>`;
 }
-let FILTER = "all";
+let FILTER = "all", SELECTED = null;
+
+
+// ---------- heat-map, quick chips, guide ----------
+function drawHeat() {
+  if (!SMART) return;
+  const rows = SMART.rows.slice().sort((a, b) => (b.live_annual_pct ?? -999) - (a.live_annual_pct ?? -999));
+  const col = v => v === undefined || v === null ? "var(--panel2)"
+    : v >= 10 ? `color-mix(in srgb, var(--green) ${Math.min(70, 18 + v / 2)}%, var(--panel))`
+    : v >= 0 ? `color-mix(in srgb, var(--amber) 28%, var(--panel))`
+    : `color-mix(in srgb, var(--red) ${Math.min(70, 22 + -v / 2)}%, var(--panel))`;
+  $("#heat").innerHTML = rows.map(r => `<button class="tile" data-tile="${r.id}" style="background:${col(r.live_annual_pct)}" title="${esc(r.name)}: ${VERDICT[r.verdict]}">
+    <span class="tn">${esc(short(r.name))}</span><b>${r.live_annual_pct === undefined ? "new" : pct(r.live_annual_pct, 0) + "/yr"}</b>
+    <span class="tv">${VERDICT[r.verdict]}</span></button>`).join("");
+  $$("#heat [data-tile]").forEach(t => t.onclick = () => { FILTER = "all"; drawSmart(); smartDetail(+t.dataset.tile); $("#smartDetail").scrollIntoView({behavior: "smooth", block: "start"}); });
+}
+$$(".qchips").forEach(g => g.querySelectorAll("button").forEach(b => b.onclick = () => {
+  $("#" + g.dataset.for).value = b.textContent.replace(/,/g, "");
+  g.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  if (g.dataset.run) $("#" + g.dataset.run).click();
+}));
+document.addEventListener("click", e => {
+  if (e.target.closest("[data-guide]")) $("#guide").hidden = false;
+  if (e.target.closest("[data-guide-close]") || e.target.id === "guide") $("#guide").hidden = true;
+  const sc = e.target.closest("[data-scroll]"); if (sc) $("#" + sc.dataset.scroll).scrollIntoView({behavior: "smooth", block: "start"});
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#guide").hidden = true; });
 
 // ---------- boot ----------
 function go(tab) {
@@ -634,7 +700,7 @@ function go(tab) {
   window.scrollTo({top: 0, behavior: "smooth"});
   if (tab === "away") drawTonightSubs();
   if (tab === "brief") $("#loadBrief").click();
-  if (tab === "value") drawDeltaValue();
+  if (tab === "value") { drawDeltaValue(); drawValue(); }
 }
 const done = tab => { const b = $(`#tabs button[data-tab="${tab}"]`); if (b) b.classList.add("done"); };
 $$("#tabs button").forEach(b => b.onclick = () => go(b.dataset.tab));
