@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, delta, explain, model, replay, risk
+from . import config, delta, explain, marketplace, model, replay, risk
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 app = FastAPI(title="Delta Autopilot")
@@ -126,6 +126,20 @@ def load_chains(symbols):
     return chains
 
 
+def keep_live(positions):
+    """Split positions into those Delta lists right now and those it doesn't (testnet-only or expired),
+    so one odd contract in an imported account never stops the whole analysis."""
+    kept, skipped, chains = [], [], {}
+    for p in positions:
+        und = next((u for u in config.UNDERLYINGS if f"-{u}-" in p.symbol or p.symbol == f"{u}USD"), None)
+        if und and und not in chains:
+            chains[und] = delta.chain(und)
+        (kept if und and p.symbol in chains[und] else skipped).append(p)
+    if not kept:
+        raise ValueError("None of these contracts is live on Delta right now: " + ", ".join(p.symbol for p in skipped))
+    return kept, [p.symbol for p in skipped]
+
+
 def legs_for(und, chain, positions):
     net: dict = {}
     for p in positions:
@@ -156,6 +170,14 @@ def order_for(symbol, signed_lots, price, reduce_only, tag):
          "limit_price": str(price), "time_in_force": "ioc", "reduce_only": reduce_only,
          "client_order_id": f"ap-{tag}-{uuid.uuid4().hex[:10]}"}
     return o
+
+
+def stop_order_for(symbol, side, lots, stop_price):
+    """A Night Plan leg: a market order that Delta holds until the mark price crosses stop_price."""
+    return {"product_symbol": symbol, "size": min(int(lots), config.MAX_ORDER_LOTS), "side": side,
+            "order_type": "market_order", "stop_order_type": "stop_loss_order",
+            "stop_price": str(stop_price), "stop_trigger_method": "mark_price", "reduce_only": False,
+            "client_order_id": f"ap-np-{uuid.uuid4().hex[:10]}"}
 
 
 def implied_move(chain, hours):
@@ -241,6 +263,8 @@ def account():
 @app.post("/api/away")
 def away(sc: Scenario):
     need_model()
+    kept, skipped = keep_live(sc.positions)
+    sc = sc.model_copy(update={"positions": kept})
     now, wake, budget, out = analyse(sc)
     for u in out:
         a = u["assessment"]
@@ -250,7 +274,12 @@ def away(sc: Scenario):
         if a["resize"] and a["action"] in ("HEDGE", "RESIZE"):
             a["resize"]["plan_id"] = make_plan("resize", [
                 order_for(l["symbol"], l["lots"], l["price"], True, "red") for l in a["resize"]["legs"]])
+        if a.get("night_plan") and a["action"] == "HEDGE":
+            a["night_plan"]["plan_id"] = make_plan("night plan", [
+                stop_order_for(l["symbol"], l["side"], l["lots"], l["stop_price"]) for l in a["night_plan"]["legs"]])
     text, source = explain.explain(out, budget)
+    if skipped:
+        text = f"Left out (not listed on Delta right now): {', '.join(skipped)}. " + text
     session = sc.session_id or uuid.uuid4().hex
     chains = load_chains([p.symbol for p in sc.positions])
     marks = {p.symbol: next(c[p.symbol] for c in chains.values() if p.symbol in c) for p in sc.positions}
@@ -261,7 +290,8 @@ def away(sc: Scenario):
     ARMED[session] = armed
     latest_armed[:] = [session]
     return to_json({"session_id": session, "now": now, "wake": wake, "budget_usd": budget,
-                    "results": out, "explanation": text, "explanation_source": source})
+                    "results": out, "explanation": text, "explanation_source": source,
+                    "skipped": skipped, "positions": [p.model_dump() for p in kept]})
 
 
 @app.post("/api/execute")
@@ -290,7 +320,9 @@ def execute(req: Execute, session_id: str = ""):
         plan["sent"] = True
         for o, (payload, note, _) in zip(plan["orders"], prepared):
             try:
-                results.append({"mode": "testnet", "ok": True, **delta.send_order(payload, note)})
+                sent = delta.send_order(payload, note)
+                plan.setdefault("placed", []).append((sent["order_id"], sent["product_id"]))
+                results.append({"mode": "testnet", "ok": True, **sent})
             except delta.DeltaError as e:
                 results.append({"mode": "testnet", "ok": False, "error": str(e), "request": delta.dry_request(payload)})
     else:
@@ -304,6 +336,8 @@ def execute(req: Execute, session_id: str = ""):
         s["log"].append({"time": time.time(), "text": f"{plan['kind'].title()} {mode}: {summary}"})
         if plan["kind"] == "hedge" and all(r["ok"] for r in results):
             s["hedges"] += plan["orders"]
+        if plan["kind"] == "night plan" and any(r["ok"] for r in results):
+            s.setdefault("night_plans", []).append(req.plan_id)
     return {"results": results}
 
 
@@ -368,6 +402,27 @@ async def webhook(request: Request):
     return res
 
 
+@app.post("/api/cancel")
+def cancel(req: Execute, session_id: str = ""):
+    """Take a placed Night Plan off Delta."""
+    plan = PLANS.get(req.plan_id)
+    if not plan or not plan.get("placed"):
+        raise HTTPException(404, "Nothing from that plan is resting on Delta")
+    out = []
+    for oid, pid in plan["placed"]:
+        try:
+            delta.cancel_order(oid, pid)
+            out.append({"order_id": oid, "ok": True})
+        except delta.DeltaError as e:
+            out.append({"order_id": oid, "ok": False, "error": str(e)})
+    plan["placed"] = [p for p, r in zip(plan["placed"], out) if not r["ok"]]
+    s = ARMED.get(session_id)
+    if s:
+        done = ", ".join(str(r["order_id"]) for r in out if r["ok"])
+        s["log"].append({"time": time.time(), "text": f"Night Plan cancelled on Delta: orders {done}"})
+    return {"results": out}
+
+
 @app.get("/api/brief/{session_id}")
 def brief(session_id: str):
     s = ARMED.get(session_id)
@@ -391,8 +446,15 @@ def brief(session_id: str):
         if cur:
             sign = 1 if o["side"] == "buy" else -1
             hedge_pnl += sign * o["size"] * cur["contract_value"] * (cur["mark"] - float(o["limit_price"]))
+    night = []
+    for pid in s.get("night_plans", []):
+        for oid, _ in PLANS.get(pid, {}).get("placed", []):
+            try:
+                night.append({"order_id": oid, **delta.order_status(oid)})
+            except delta.DeltaError as e:
+                night.append({"order_id": oid, "error": str(e)})
     return {"armed_at": s["armed_at"], "now": time.time(), "legs": legs, "pnl_usd": pnl,
-            "hedge_pnl_usd": hedge_pnl, "log": s["log"]}
+            "hedge_pnl_usd": hedge_pnl, "log": s["log"], "night_plan": night}
 
 
 @app.post("/api/replay")
@@ -415,6 +477,54 @@ def backtest(req: Backtest):
 
 
 app.mount("/static", StaticFiles(directory=config.ROOT / "static"), name="static")
+
+
+@app.get("/api/subscribe_smart")
+def subscribe_smart(budget: float = 10000.0, id: int | None = None):
+    """Every Marketplace strategy checked against its own live trades, ranked; or one strategy if id is given."""
+    try:
+        rep = marketplace.report(max(100.0, min(budget, 1e8)))
+    except delta.DeltaError as e:
+        raise HTTPException(503, str(e))
+    if id is not None:
+        row = next((r for r in rep["rows"] if r["id"] == id), None)
+        if not row:
+            raise HTTPException(404, "No such strategy")
+        return {**{k: v for k, v in rep.items() if k != "rows"}, "row": row}
+    return rep
+
+
+class WatchIn(BaseModel):
+    strategy_id: int
+    amount_inr: float = Field(gt=0, le=1e8)
+    budget_inr: float = Field(gt=0, le=1e8)
+    joined: float | None = None          # unix time; a past date replays the watch on real trades
+    plan: str = "parts"
+
+
+@app.post("/api/watch")
+def watch_add(w: WatchIn):
+    joined = w.joined or time.time()
+    if joined > time.time() + 60 or joined < time.time() - 400 * 86400:
+        raise HTTPException(400, "Joined date must be within the last 400 days")
+    try:
+        return marketplace.add_watch(w.strategy_id, w.amount_inr, w.budget_inr, joined, w.plan)
+    except delta.DeltaError as e:
+        raise HTTPException(503, str(e))
+
+
+@app.get("/api/watch")
+def watch_list():
+    try:
+        return {"watch": marketplace.list_watch()}
+    except delta.DeltaError as e:
+        raise HTTPException(503, str(e))
+
+
+@app.post("/api/watch/{wid}/remove")
+def watch_remove(wid: str):
+    marketplace.remove_watch(wid)
+    return {"ok": True}
 
 
 @app.get("/")

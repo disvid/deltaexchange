@@ -1,4 +1,5 @@
-// Floating Autopilot widget on Delta Exchange. Lives in a shadow root so Delta's styles cannot clash.
+// Delta Autopilot on Delta Exchange: a floating button that opens an explainable, step-by-step panel.
+// Lives in a shadow root so Delta's styles cannot clash with it.
 (() => {
   if (document.getElementById("delta-autopilot-root")) return;
   const host = document.createElement("div");
@@ -9,36 +10,47 @@
   <style>
     *{box-sizing:border-box;font-family:system-ui,"Segoe UI",sans-serif}
     .fab{position:fixed;right:18px;bottom:18px;z-index:2147483647;background:#1c6b5e;color:#fff;border:0;border-radius:99px;padding:11px 18px;font-weight:600;font-size:14px;cursor:pointer;box-shadow:0 4px 18px #0006}
-    .panel{position:fixed;right:18px;bottom:70px;width:380px;max-width:calc(100vw - 36px);max-height:78vh;overflow:auto;z-index:2147483647;background:#fffdf8;color:#1d1b17;border:1px solid #ddd6c8;border-radius:14px;box-shadow:0 8px 30px #0007;padding:14px;font-size:13px;display:none}
+    .panel{position:fixed;right:18px;bottom:70px;width:400px;max-width:calc(100vw - 36px);max-height:80vh;overflow:auto;z-index:2147483647;background:#fffdf8;color:#1d1b17;border:1px solid #ddd6c8;border-radius:14px;box-shadow:0 8px 30px #0007;padding:14px;font-size:13px;display:none}
     .panel.open{display:block}
     h3{margin:0 0 2px;font:600 17px Georgia,serif}.sub{color:#6c675d;margin:0 0 10px}
     label{display:block;color:#6c675d;margin:6px 0 2px;font-size:12px}
     input,select{width:100%;padding:6px 8px;border:1px solid #ddd6c8;border-radius:7px;font-size:13px;background:#fff;color:#1d1b17}
+    .two{display:flex;gap:8px}.two>div{flex:1}
     button.go{width:100%;margin-top:10px;background:#1c6b5e;color:#fff;border:0;border-radius:8px;padding:9px;font-weight:600;cursor:pointer;font-size:13px}
     button.alt{background:#fff;color:#1d1b17;border:1px solid #ddd6c8}
     button:disabled{opacity:.5}
-    .big{font:600 34px Georgia,serif;margin:8px 0 0}.red{color:#b93a2c}.teal{color:#1c6b5e}
+    .step{border:1px solid #ddd6c8;border-radius:10px;padding:10px 10px 8px 40px;margin-top:10px;position:relative}
+    .step .n{position:absolute;left:10px;top:10px;width:22px;height:22px;border-radius:50%;background:#1c6b5e;color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center}
+    .step h4{margin:0 0 4px;font-size:13px}
+    .big{font:600 30px Georgia,serif;margin:2px 0}.red{color:#b93a2c}.teal{color:#1c6b5e}.amber{color:#8a5a00}
     .tag{display:inline-block;padding:2px 9px;border-radius:6px;color:#fff;font-weight:700;font-size:11px;background:#1c6b5e}
     .tag.HEDGE,.tag.RESIZE{background:#a86a00}.tag.PAUSE{background:#b93a2c}
-    .box{border:1px solid #ddd6c8;border-radius:9px;padding:9px;margin-top:9px}
-    .mute{color:#6c675d;font-size:12px}pre{background:#211f1a;color:#eee8da;padding:8px;border-radius:7px;font-size:11px;white-space:pre-wrap;word-break:break-all}
+    .mute{color:#6c675d;font-size:12px}
+    details{margin-top:6px}summary{cursor:pointer;color:#1c6b5e;font-weight:600;font-size:12px}
+    details ul{margin:6px 0 0;padding-left:16px}details li{margin:3px 0;font-size:12px}
+    pre{background:#211f1a;color:#eee8da;padding:8px;border-radius:7px;font-size:11px;white-space:pre-wrap;word-break:break-all}
     table{width:100%;border-collapse:collapse}td{padding:3px 0;font-size:12px}
   </style>
   <button class="fab" id="fab">🛡 Autopilot</button>
   <div class="panel" id="panel">
     <h3>Delta Autopilot</h3><p class="sub">It watches the hours you don't.</p>
-    <label>Backend</label><select id="backend"></select>
-    <label>Most I can lose by morning (₹)</label><input id="budget" type="number" value="2000" min="1">
-    <label>Away until (IST)</label><input id="wake" type="time" value="08:00">
-    <button class="go" id="scan">Scan my Delta positions</button>
+    <div class="two">
+      <div><label>Most I can lose by morning (₹)</label><input id="budget" type="number" value="2000" min="1"></div>
+      <div><label>Away until (IST)</label><input id="wake" type="time" value="08:00"></div>
+    </div>
+    <label>Autopilot server</label><select id="backend"></select>
+    <button class="go" id="scan">Scan the connected Delta account</button>
     <button class="go alt" id="sample">No positions? Use a sample short strangle</button>
     <div id="out"></div>
   </div>`;
   const $ = s => root.querySelector(s);
   const send = m => new Promise(r => chrome.runtime.sendMessage(m, r));
   const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const inr = (usd, rate) => (usd < 0 ? "−" : "") + "₹" + Math.abs(Math.round(usd * rate)).toLocaleString("en-IN");
   let session = "", rate = 85;
+  const inr = usd => (usd < 0 && Math.round(usd * rate) !== 0 ? "−" : "") + "₹" + Math.abs(Math.round(usd * rate)).toLocaleString("en-IN");
+  const signed = usd => (usd >= 0 ? "+" : "") + inr(usd);
+  const pct = x => (x * 100).toFixed(1) + "%";
+  const ist = t => new Date(t * 1000).toLocaleString("en-IN", {timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
 
   $("#fab").onclick = () => $("#panel").classList.toggle("open");
   send({ type: "getBackend" }).then(({ backend, hosts }) => {
@@ -56,37 +68,127 @@
   };
   const busy = async (btn, fn) => {
     const t = btn.textContent; btn.disabled = true; btn.textContent = "Working…";
-    try { await fn(); } catch (e) { $("#out").innerHTML = `<div class="box red">${esc(e.message)}</div>`; }
+    try { await fn(); } catch (e) { $("#out").innerHTML = `<div class="step"><span class="n">!</span><span class="red">${esc(e.message)}</span></div>`; }
     finally { btn.disabled = false; btn.textContent = t; }
   };
 
-  async function analyse(positions, note) {
-    const s = await api("/api/status"); rate = s.inr_per_usd;
-    if (!s.ready) throw new Error("The model is still training. Try again in a moment.");
+  // ---------- plain-language helpers ----------
+  function legRisk(symbol, lots) {
+    const m = symbol.match(/^([CP])-(BTC|ETH)-(\d+)-/);
+    const size = `${lots < 0 ? "Sold" : "Bought"} ${Math.abs(lots)} × ${esc(symbol)}`;
+    if (!m) {
+      const und = symbol.slice(0, 3);
+      return `${size}: loses if ${und} ${lots > 0 ? "falls" : "rises"}`;
+    }
+    const [, cp, und, strike] = m, k = "$" + (+strike).toLocaleString("en-US");
+    if (lots > 0) return `${size}: can only lose what you paid for it`;
+    return `${size}: loses if ${und} ${cp === "C" ? "rises above" : "falls below"} ${k}`;
+  }
+  const DRIVER = {
+    "volatility (24h)": "how much the price swung in the last 24 hours",
+    "vol vs 7-day": "today's swings compared with the past week",
+    "intraday range": "today's high-to-low range",
+    "24h trend": "the direction of the last 24 hours",
+    "last 4h move": "the move in the last 4 hours",
+    "funding rate": "the perpetual funding rate (how crowded one side is)",
+    "weekend share": "how much of the night falls on a weekend",
+  };
+  const driverLine = d => `${DRIVER[d.name] || d.name} ${d.effect >= 0 ? "widens" : "narrows"} the range by ${Math.abs(d.effect).toFixed(2)} percentage points`;
+
+  function stepsFor(d, status, source) {
+    const budget = d.budget_usd;
+    const worst = d.results.reduce((t, u) => t + u.assessment.worst_usd, 0);
+    const cov = status.model ? `${pct(status.model.up.coverage)} / ${pct(status.model.down.coverage)}` : "95%";
+
+    // 1. What we see
+    let html = `<div class="step"><span class="n">1</span><h4>What Autopilot sees</h4>
+      ${d.positions.map(p => `<div>${legRisk(p.symbol, p.lots)}</div>`).join("")}
+      ${d.skipped.length ? `<div class="mute amber">Left out, not listed on Delta right now: ${d.skipped.map(esc).join(", ")}</div>` : ""}
+      <div class="mute">${esc(source)}</div>
+      <div class="mute">Budget ${inr(budget)} until ${ist(d.wake)}</div></div>`;
+
+    // 2. What could happen
+    html += `<div class="step"><span class="n">2</span><h4>What could happen by ${ist(d.wake)}</h4>
+      <div class="big ${worst > budget ? "red" : "teal"}">${inr(worst)}</div>
+      <div class="mute">worst plausible loss (95% of nights stay inside this)</div>` +
+      d.results.map(u => {
+        const p = u.prediction, a = u.assessment;
+        const events = [...new Set(p.events.map(e => e.name).concat(p.forced_events))];
+        return `<div>${u.underlying} could move <b>−${pct(p.down)} / +${pct(p.up)}</b> before you wake.</div>
+          <details><summary>Why this range?</summary><ul>
+            ${p.drivers.map(x => `<li>${esc(driverLine(x))}</li>`).join("")}
+            ${events.length ? `<li class="amber">${events.map(esc).join(" and ")} is scheduled tonight: the range is widened ${p.event_multiplier.toFixed(2)}×, as much as such nights moved in the past</li>` : "<li>No Fed decision or US CPI release tonight</li>"}
+            ${u.implied_move ? `<li>Cross-check: Delta's own option prices imply about ±${pct(u.implied_move)}</li>` : ""}
+            <li>If the move is twice as big (1 night in 20 goes beyond the range): ${inr(a.stress_usd)}</li>
+            <li>On past nights it had never seen, the real move stayed inside this range ${cov} of the time (target 95%)</li>
+            ${p.unsure.length ? `<li class="red">Model unsure: ${p.unsure.map(esc).join("; ")}</li>` : ""}
+          </ul></details>`;
+      }).join("") + `</div>`;
+
+    // 3 + 4. Decision, why, action
+    d.results.forEach(u => {
+      const a = u.assessment, h = a.hedge, r = a.resize, info = a.hedge_info;
+      let what = "", why = [], act = "";
+      if (a.action === "NO_ACTION") {
+        what = `No protection needed tonight.`;
+        why.push(`Your worst case ${inr(a.worst_usd)} is inside your ${inr(u.budget_usd)} budget, so buying protection would only cost you.`);
+        why.push(`If nothing happens tonight, your positions end about ${signed(a.quiet_usd)}.`);
+      } else if (a.action === "HEDGE") {
+        const n = a.night_plan, recNP = a.recommend === "NIGHT_PLAN";
+        what = recNP ? `Leave a Night Plan on Delta: stop orders that cost nothing unless the price moves. On a steady move the worst case drops from ${inr(a.worst_usd)} to <b class="teal">${inr(n.worst_usd)}</b>; if a stop fires and the price turns back, ${inr(n.whipsaw_usd)}.`
+          : `Buy protection for ${inr(h.upfront_usd)}. Worst case drops from ${inr(a.worst_usd)} to <b class="teal">${inr(h.worst_usd)}</b>.`;
+        if (a.recommend_reason) why.push(esc(a.recommend_reason));
+        if (n && n.meets_budget) {
+          act += `<b>Night Plan${recNP ? " (recommended)" : ""}</b><table>${n.legs.map(l => `<tr><td>${l.side === "sell" ? "Sell" : "Buy"} ${l.lots} × ${esc(l.symbol)}</td><td>if price ${l.side === "sell" ? "falls to" : "rises to"} $${(+l.stop_price).toLocaleString("en-US")}</td></tr>`).join("")}</table>
+            <button class="go${recNP ? "" : " alt"}" data-plan="${n.plan_id}">Place Night Plan on Delta</button><button class="go alt" data-cancel="${n.plan_id}">Cancel plan</button>`;
+          why.push(`Night Plan worst case: ${inr(n.worst_usd)} on a steady move, ${inr(n.whipsaw_usd)} if a stop fires and the price turns back, ${inr(n.gap_worst_usd)} if the price jumps 1.5% through a trigger. It waits on Delta, so it works even if Autopilot is offline.`);
+        }
+        if (h && h.meets_budget) {
+          act += `<b style="display:block;margin-top:10px">Option hedge${recNP ? "" : " (recommended)"}</b><table>${h.legs.map(l => `<tr><td>Buy ${l.lots} × ${esc(l.symbol)}</td><td>limit $${(+l.price).toLocaleString("en-US", {maximumFractionDigits: 2})}</td></tr>`).join("")}</table>
+            <button class="go${recNP ? " alt" : ""}" data-plan="${h.plan_id}">Place hedge</button>`;
+        }
+        if (h && h.meets_budget && info) why.push(`Checked ${info.considered.toLocaleString("en-IN")} combinations of options to buy from Delta's live order book and skipped ${info.skipped_thin} with wide spreads. This is the cheapest that keeps you under ${inr(u.budget_usd)}.`);
+        if (h && h.meets_budget) {
+          why.push(`The option hedge only buys options further out than the ones you sold, so the most it can cost you is what you pay for it.`);
+          why.push(`If nothing happens tonight: your positions end about ${signed(a.quiet_usd)} without the option hedge and ${signed(h.quiet_book_usd)} with it.`);
+          why.push(`If the move is twice as big: ${inr(a.stress_usd)} without it, ${inr(h.stress_usd)} with it.`);
+        }
+        if (r) why.push(`Also considered: closing ${r.close_pct}% of the position (reduce-only), worst case ${inr(r.worst_usd)}.`);
+      } else if (a.action === "RESIZE" && r) {
+        what = `Close ${r.close_pct}% of the position. Worst case becomes <b class="teal">${inr(r.worst_usd)}</b>.`;
+        act = `<table>${r.legs.map(l => `<tr><td>${l.lots > 0 ? "Buy" : "Sell"} ${Math.abs(l.lots)} × ${esc(l.symbol)}</td><td>limit $${(+l.price).toLocaleString("en-US", {maximumFractionDigits: 2})}</td></tr>`).join("")}</table>
+          <button class="go" data-plan="${r.plan_id}">Place reduce-only orders</button>`;
+        why.push(`No protection with enough buyers and sellers on Delta's order book fits your budget, so the next-gentlest fix is to make the position smaller.`);
+        why.push(`Reduce-only orders can only shrink what you hold, never open anything new.`);
+      } else {
+        what = `New entries are paused overnight.`;
+        if (u.prediction.unsure.length) why.push(`The model is unsure (${u.prediction.unsure.map(esc).join("; ")}), and when unsure Autopilot does the least, not the most.`);
+        else why.push(`No protection or size cut fits your budget. Consider a larger budget or closing the position yourself.`);
+      }
+      html += `<div class="step"><span class="n">3</span><h4>What Autopilot recommends <span class="tag ${a.action}">${a.action.replace("_", " ")}</span></h4>
+        <div>${what}</div>
+        <details><summary>Why this?</summary><ul>${why.map(w => `<li>${w}</li>`).join("")}</ul></details></div>`;
+      if (act) html += `<div class="step"><span class="n">4</span><h4>Act: one tap, you decide</h4>${act}
+        <div class="mute">Orders go to Delta's API${status.can_send ? " (testnet)" : " (dry run: signed but not sent)"}. Nothing is sent without your tap.</div></div>`;
+    });
+    html += `<details><summary>Full explanation (${esc(d.explanation_source)})</summary><p>${esc(d.explanation)}</p></details>`;
+    return html;
+  }
+
+  async function analyse(positions, source) {
+    const status = await api("/api/status"); rate = status.inr_per_usd;
+    if (!status.ready) throw new Error("The model is still training. Try again in a moment.");
     const d = await api("/api/away", { positions, budget_inr: +$("#budget").value, wake: $("#wake").value, session_id: session });
     session = d.session_id;
-    const worst = d.results.reduce((t, u) => t + u.assessment.worst_usd, 0);
-    $("#out").innerHTML = `<div class="mute">${esc(note)}</div>
-      <div class="big ${worst > d.budget_usd ? "red" : "teal"}">${inr(worst, rate)}</div>
-      <div class="mute">worst plausible loss by morning · budget ${inr(d.budget_usd, rate)}</div>
-      <p>${esc(d.explanation)}</p>` + d.results.map(u => {
-        const a = u.assessment, h = a.hedge, r = a.resize;
-        const opt = (a.action === "HEDGE" && h) ? `<div class="box"><b>Hedge for ${inr(h.upfront_usd, rate)}, cap at ${inr(h.worst_usd, rate)}</b>
-            <table>${h.legs.map(l => `<tr><td>Buy ${l.lots} × ${esc(l.symbol)}</td><td>$${l.price}</td></tr>`).join("")}</table>
-            <button class="go" data-plan="${h.plan_id}">Place hedge</button></div>`
-          : (a.action === "RESIZE" && r) ? `<div class="box"><b>Close ${r.close_pct}% (reduce-only)</b>
-            <button class="go" data-plan="${r.plan_id}">Place reduce-only orders</button></div>` : "";
-        return `<div class="box"><span class="tag ${a.action}">${a.action.replace("_", " ")}</span> <b>${u.underlying}</b>
-          <div class="mute">Model range −${(u.prediction.down * 100).toFixed(1)}% / +${(u.prediction.up * 100).toFixed(1)}% (95%)</div></div>${opt}`;
-      }).join("");
+    $("#out").innerHTML = stepsFor(d, status, source);
   }
 
   $("#scan").onclick = () => busy($("#scan"), async () => {
     const a = await api("/api/account");
-    if (!a.connected) throw new Error(a.reason + ". Pick the backend that has your API key (this laptop), or use the sample.");
+    if (!a.connected) throw new Error(a.reason + ". Pick the server that has your API key (this laptop), or use the sample.");
     const pos = a.positions.filter(p => /^(BTCUSD|ETHUSD|[CP]-(BTC|ETH)-)/.test(p.symbol));
     if (!pos.length) throw new Error("No open BTC or ETH positions on your Delta account. Use the sample strangle to try it.");
-    await analyse(pos, `${pos.length} open position(s) read from your Delta account`);
+    await analyse(pos, `Read through Delta's API from the ${a.testnet ? "testnet (demo) " : ""}account whose API key this Autopilot server holds, not from your browser login. Built into Delta, it would read your own positions directly.`);
   });
 
   $("#sample").onclick = () => busy($("#sample"), async () => {
@@ -95,19 +197,26 @@
     const exp = [...new Set(opts.map(i => i.expiry))].sort().find(e => e > Date.now() / 1000 + 20 * 3600);
     const pick = (k, t) => opts.filter(i => i.expiry === exp && i.kind === k).sort((x, y) => Math.abs(x.strike - t) - Math.abs(y.strike - t))[0];
     const pos = [pick("call", c.spot * 1.02), pick("put", c.spot * 0.98)].filter(Boolean).map(i => ({ symbol: i.symbol, lots: -10 }));
-    await analyse(pos, "Sample: short 10 lots each of a call and a put, about 2% out");
+    await analyse(pos, "Sample position built from Delta's live option chain: short 10 lots each of a call and a put about 2% away.");
   });
 
   root.addEventListener("click", e => {
     const btn = e.target;  // keep it: after the click is handled the browser resets e.target
+    const cancel = btn.dataset && btn.dataset.cancel;
+    if (cancel) {
+      api("/api/cancel?session_id=" + encodeURIComponent(session), { plan_id: cancel })
+        .then(d => btn.insertAdjacentHTML("afterend", d.results.map(r => r.ok ? `<p class="teal">Cancelled order ${r.order_id} on Delta.</p>` : `<p class="red">${esc(r.error)}</p>`).join("")))
+        .catch(err => btn.insertAdjacentHTML("afterend", `<p class="red">${esc(err.message)}</p>`));
+      return;
+    }
     const plan = btn.dataset && btn.dataset.plan;
     if (!plan) return;
     btn.disabled = true;
     api("/api/execute?session_id=" + encodeURIComponent(session), { plan_id: plan }).then(d => {
       btn.insertAdjacentHTML("afterend", d.results.map(r => r.mode === "testnet" && r.ok
-        ? `<p class="teal">✔ Testnet order ${r.order_id}: ${esc(r.sent.side)} ${r.sent.size} ${esc(r.sent.product_symbol)}</p>`
+        ? `<p class="teal">✔ Testnet order ${r.order_id}: ${esc(r.sent.side)} ${r.sent.size} ${esc(r.sent.product_symbol)}${r.note ? `<br><span class="mute">${esc(r.note)}</span>` : ""}</p>`
         : r.ok ? `<p class="mute">Dry run: signed request built, nothing sent.</p><pre>${esc(JSON.stringify(r.request.body))}</pre>`
-        : `<p class="red">Refused: ${esc(r.error)}</p>`).join(""));
+        : `<p class="red">Not sent: ${esc(r.error)}</p>`).join(""));
     }).catch(err => btn.insertAdjacentHTML("afterend", `<p class="red">${esc(err.message)}</p>`));
   });
 })();

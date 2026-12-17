@@ -178,6 +178,8 @@ def trade_symbol(order):
 def prepare_order(order):
     """Map one order to a testnet contract and price it from the testnet book, without sending."""
     sym, note = trade_symbol(order)
+    if order.get("stop_order_type"):  # a stop order rests on Delta untouched until its trigger
+        return {**order, "product_symbol": sym}, note, 0.0
     t = _get(f"/v2/tickers/{sym}", base=config.TRADE_URL)
     q = t.get("quotes") or {}
     price = q.get("best_ask") if order["side"] == "buy" else q.get("best_bid")
@@ -199,7 +201,18 @@ def prepare_order(order):
 def send_order(payload, note=None):
     res = signed("POST", "/v2/orders", payload)["result"]
     return {"sent": payload, "note": note, "order_id": res.get("id"), "state": res.get("state"),
-            "unfilled_size": res.get("unfilled_size")}
+            "unfilled_size": res.get("unfilled_size"), "product_id": res.get("product_id")}
+
+
+def cancel_order(order_id, product_id):
+    return signed("DELETE", "/v2/orders", {"id": order_id, "product_id": product_id})["result"]
+
+
+def order_status(order_id):
+    r = signed("GET", f"/v2/orders/{order_id}")["result"]
+    return {"state": r.get("state"), "side": r.get("side"), "size": r.get("size"),
+            "unfilled_size": r.get("unfilled_size"), "stop_price": r.get("stop_price"),
+            "average_fill_price": r.get("average_fill_price")}
 
 
 def available_usd():

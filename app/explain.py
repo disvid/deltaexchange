@@ -19,6 +19,10 @@ def rupees(usd):
     return ("-" if usd < 0 and n else "") + "₹" + s
 
 
+def signed(usd):
+    return ("+" if usd >= 0 else "") + rupees(usd)
+
+
 def facts(result, budget_usd):
     lines = [f"Overnight loss budget: {rupees(budget_usd)}."]
     for u in result:
@@ -35,11 +39,22 @@ def facts(result, budget_usd):
         elif a["action"] == "NO_ACTION":
             lines.append("That is inside the budget, so no hedge is needed tonight.")
         elif a["action"] == "HEDGE":
-            h = a["hedge"]
-            legs = " and ".join(f"buy {l['lots']} x {l['symbol']}" for l in h["legs"])
-            lines.append(f"Recommended hedge: {legs}. Costs {rupees(h['upfront_usd'])} up front, about "
-                         f"{rupees(h['quiet_cost_usd'])} if the night is quiet, and lowers the worst case "
-                         f"to {rupees(h['worst_usd'])}.")
+            h, n = a["hedge"], a.get("night_plan")
+            if h and h["meets_budget"]:
+                legs = " and ".join(f"buy {l['lots']} x {l['symbol']}" for l in h["legs"])
+                lines.append(f"Option hedge: {legs}. Costs {rupees(h['upfront_usd'])} up front, about "
+                             f"{rupees(h['quiet_cost_usd'])} if the night is quiet, and lowers the worst case "
+                             f"to {rupees(h['worst_usd'])}. On a quiet night the whole position ends about "
+                             f"{signed(a['quiet_usd'])} without the hedge and {signed(h['quiet_book_usd'])} with it.")
+            if n and n["meets_budget"]:
+                stops = " and ".join(f"{l['side']} {l['lots']} {l['symbol']} if the price crosses {l['stop_price']:,.1f}"
+                                     for l in n["legs"])
+                lines.append(f"Night Plan: stop orders on Delta ({stops}) cost nothing unless the price crosses them. "
+                             f"Worst case {rupees(n['worst_usd'])} on a steady move, {rupees(n['whipsaw_usd'])} if the "
+                             f"price triggers a stop and turns back.")
+            if a.get("recommend"):
+                lines.append(f"Recommended: {'the Night Plan' if a['recommend'] == 'NIGHT_PLAN' else 'the option hedge'}. "
+                             f"{a['recommend_reason']}")
         elif a["action"] == "RESIZE":
             r = a["resize"]
             lines.append(f"No hedge with a liquid order book fits the budget, so close {r['close_pct']}% of the "

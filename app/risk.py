@@ -194,6 +194,7 @@ def optimise_hedge(legs, chain, spot, up, down, iv_shock, now, wake, budget):
                            "notional_usd": spot * ins["contract_value"] * n})
     new_legs = legs + [(ins, n) for ins, n, _ in picked]
     info.update({"legs": hedge_legs, "worst_usd": hedged, "upfront_usd": upfront,
+                 "quiet_book_usd": float(total[1, quiet, 1]),
                  "quiet_cost_usd": max(float(cost_c[i] + cost_p[j]), 0),
                  "curve": curve(total, g),
                  "stress_usd": stress_loss(new_legs, spot, up, down, iv_shock, now, wake)})
@@ -220,6 +221,105 @@ def resize_plan(legs, spot, up, down, iv_shock, now, wake, budget):
     return None
 
 
+STOP_SLIP = 0.003   # a stop fills as a market order: assume 0.3% worse than its trigger
+GAP = 0.015         # stress test: the price jumps 1.5% straight through a trigger
+
+
+def _night_eval(book, moves, spot, cv, d, u, slip):
+    """A plan = a sell-stop d=(trigger_move, lots) below the price and a buy-stop u above it, held to
+    wake-up. Returns (steady, whipsaw, fees): the worst loss if the price drifts to its end point and a
+    stop fires only when the price ends beyond it; and the worst loss if one stop fires and the price
+    then turns back (anywhere short of the other trigger)."""
+    prices = spot * (1 + moves)
+
+    def leg(side, trig, n):
+        if not n:
+            return np.zeros_like(moves), 0.0
+        px = spot * (1 + trig)
+        fill = px * (1 - slip) if side < 0 else px * (1 + slip)
+        fee_usd = PERP_FEE_RATE * px * cv * n
+        return side * n * cv * (prices - fill) - fee_usd, fee_usd
+
+    pd, fd = leg(-1, d[0], d[1])
+    pu, fu = leg(+1, u[0], u[1])
+    below = (moves <= d[0]) if d[1] else np.zeros_like(moves, bool)
+    above = (moves >= u[0]) if u[1] else np.zeros_like(moves, bool)
+    steady = book + np.where(below, pd, 0) + np.where(above, pu, 0)
+    inf = np.full_like(moves, np.inf)
+    whip = np.minimum(np.where(~below & ~above & (pd != 0), book + pd, inf),
+                      np.where(~below & ~above & (pu != 0), book + pu, inf))
+    return -min(steady.min(), 0), (-min(whip.min(), 0) if np.isfinite(whip).any() else 0.0), fd + fu
+
+
+def night_plan(legs, chain, spot, up, down, iv_shock, now, wake, budget):
+    """Stop orders on the perpetual that cost nothing unless the price crosses a trigger.
+    Keeps the worst steady-move loss within budget and the whipsaw loss within 1.5x budget,
+    with triggers as far away as possible so they rarely fire."""
+    perp = next((i for i in chain.values() if i["kind"] == "perp"), None)
+    if not perp or not legs:
+        return None
+    g = grid(spot, up, down, iv_shock, now, wake)
+    moves = g["moves"]
+    book = book_pnl(legs, g, spot, now)[1].min(axis=1)   # at wake-up, worst IV case
+    cv = perp["contract_value"]
+    exposure = sum(abs(l) * i["contract_value"] for i, l in legs) / cv
+    sizes = [0] + sorted({max(1, round(exposure * k)) for k in (0.25, 0.5, 0.75, 1.0, 1.25)})
+    fracs = (0.2, 0.3, 0.4, 0.55, 0.7, 0.85)
+    downs = [(-down * f, n) for f in fracs for n in sizes]
+    ups = [(up * f, n) for f in fracs for n in sizes]
+    strict, loose, fallback = None, None, None
+    for d in downs:
+        for u in ups:
+            if not d[1] and not u[1]:
+                continue
+            steady, whip, _ = _night_eval(book, moves, spot, cv, d, u, STOP_SLIP)
+            reach = (abs(d[0]) if d[1] else down) + (u[0] if u[1] else up)
+            key = (-reach, d[1] + u[1])
+            # first choice: even a whipsaw stays in budget; second: a whipsaw stays within 1.5x
+            if steady <= budget and whip <= budget and (strict is None or key < strict[0]):
+                strict = (key, d, u)
+            if steady <= budget and whip <= 1.5 * budget and (loose is None or key < loose[0]):
+                loose = (key, d, u)
+            score = steady + 0.5 * whip
+            if fallback is None or score < fallback[0]:
+                fallback = (score, d, u)
+    best = strict or loose
+    d, u = (best or fallback)[1:]
+    steady, whip, fees = _night_eval(book, moves, spot, cv, d, u, STOP_SLIP)
+    gap, _, _ = _night_eval(book, moves, spot, cv, d, u, STOP_SLIP + GAP)
+    tick = 0.5 if perp["symbol"].startswith("BTC") else 0.05
+    out_legs = []
+    for side, (m, n) in (("sell", d), ("buy", u)):
+        if n:
+            px = round(spot * (1 + m) / tick) * tick
+            out_legs.append({"symbol": perp["symbol"], "side": side, "lots": int(n), "stop_price": px,
+                             "trigger_pct": m * 100, "notional_usd": px * cv * n})
+    return {"legs": out_legs, "worst_usd": steady, "whipsaw_usd": whip, "gap_worst_usd": gap,
+            "meets_budget": best is not None, "fees_if_fired_usd": fees, "quiet_cost_usd": 0.0,
+            "considered": len(downs) * len(ups)}
+
+
+def recommend(out, pred, budget):
+    """Choose between the stop-order Night Plan and the option hedge, with the reason."""
+    plan, hedge = out.get("night_plan"), out.get("hedge")
+    events = sorted({e["name"] for e in pred.get("events", [])} | set(pred.get("forced_events", [])))
+    if not plan or not plan["meets_budget"]:
+        return "HEDGE", ("Stop orders can't keep this position inside the budget once a whipsaw (the price "
+                         "triggers a stop, then turns back) is counted, so options are needed.")
+    if not (hedge and hedge["meets_budget"]):
+        return "NIGHT_PLAN", "No option hedge fits the budget; stop orders cost nothing unless they fire."
+    if events:
+        return "HEDGE", (f"{' and '.join(events)} tonight can make the price jump past a trigger, and a stop "
+                         f"can't protect against a jump. Bought options can.")
+    if plan["whipsaw_usd"] > budget:
+        return "HEDGE", ("If a stop fired and the price turned back, the Night Plan would lose more than the "
+                         "budget. Bought options don't have that problem.")
+    if plan["gap_worst_usd"] > 2 * budget:
+        return "HEDGE", "If the price jumped through the trigger, the stop plan would lose more than twice the budget."
+    return "NIGHT_PLAN", ("No big event tonight, so the protection can wait on Delta as stop orders and cost "
+                          "nothing unless the price moves, while the option hedge costs money even on a quiet night.")
+
+
 def assess(legs, chain, pred, iv_shock, now, wake, budget):
     """Full decision for one underlying. `legs` is a list of (instrument, signed lots)."""
     spot = next(i["spot"] for i in chain.values())
@@ -227,10 +327,12 @@ def assess(legs, chain, pred, iv_shock, now, wake, budget):
     g = grid(spot, up, down, iv_shock, now, wake)
     base = book_pnl(legs, g, spot, now) if legs else np.zeros((2, *g["spot"].shape))
     naked = worst_loss(base)
+    quiet = int(np.argmin(np.abs(g["moves"])))
     out = {"spot": spot, "worst_usd": naked, "moves": (g["moves"] * 100).round(3).tolist(),
+           "quiet_usd": float(base[1, quiet, 1]),
            "curve": curve(base, g), "hedge": None, "resize": None,
            "stress_usd": stress_loss(legs, spot, up, down, iv_shock, now, wake) if legs else 0.0,
-           "hedge_info": None}
+           "hedge_info": None, "night_plan": None, "recommend": None, "recommend_reason": None}
     if naked <= budget:
         out["action"] = "NO_ACTION"
     else:
@@ -238,7 +340,9 @@ def assess(legs, chain, pred, iv_shock, now, wake, budget):
         out["hedge"] = hedge
         out["hedge_info"] = {k: info[k] for k in ("skipped_thin", "considered", "meets_budget")}
         out["resize"] = resize_plan(legs, spot, up, down, iv_shock, now, wake, budget)
-        if hedge and hedge["meets_budget"]:
+        out["night_plan"] = night_plan(legs, chain, spot, up, down, iv_shock, now, wake, budget)
+        out["recommend"], out["recommend_reason"] = recommend(out, pred, budget)
+        if (hedge and hedge["meets_budget"]) or (out["night_plan"] and out["night_plan"]["meets_budget"]):
             out["action"] = "HEDGE"
         elif out["resize"]:
             out["action"] = "RESIZE"

@@ -1,14 +1,28 @@
 {
   "manifest_version": 3,
   "name": "Delta Autopilot",
-  "version": "1.1.0",
-  "description": "Overnight risk guard on Delta Exchange: worst-case loss by morning and a one-click hedge.",
-  "permissions": ["storage"],
-  "host_permissions": ["http://localhost:8000/*", "https://delta-autopilot.onrender.com/*"],
-  "background": { "service_worker": "background.js" },
-  "content_scripts": [{
-    "matches": ["https://*.delta.exchange/*"],
-    "js": ["content.js"],
-    "run_at": "document_idle"
-  }]
+  "version": "1.2.0",
+  "description": "Delta Autopilot on Delta Exchange: overnight risk guard, and a Subscribe Guard verdict on every Algo Marketplace strategy.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://localhost:8000/*",
+    "https://delta-autopilot.onrender.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.delta.exchange/*"
+      ],
+      "js": [
+        "content.js",
+        "marketplace.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
 }

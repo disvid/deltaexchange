@@ -17,10 +17,11 @@
 
 <nav id="tabs">
   <button data-tab="away" class="on">1 · Away Mode</button>
-  <button data-tab="bot">2 · Bot Gateway</button>
-  <button data-tab="brief">3 · Morning Brief</button>
-  <button data-tab="replay">4 · Replay a real night</button>
-  <button data-tab="value">5 · Why AI + value</button>
+  <button data-tab="smart">2 · Subscribe Guard</button>
+  <button data-tab="bot">3 · Bot Gateway</button>
+  <button data-tab="brief">4 · Morning Brief</button>
+  <button data-tab="replay">5 · Replay a real night</button>
+  <button data-tab="value">6 · Why AI + value</button>
 </nav>
 
 <main>
@@ -32,7 +33,7 @@
         <button data-preset="strangle">Short strangle</button>
         <button data-preset="call">Short call</button>
         <button data-preset="perp">Long BTC perp</button>
-        <button id="import">Import my Delta account</button>
+        <button id="import">Import the connected Delta account</button>
       </div>
       <table id="positions"><thead><tr><th>Contract</th><th>Lots (− = short)</th><th></th></tr></thead><tbody></tbody></table>
       <div class="row">
@@ -63,6 +64,25 @@
   </div>
 </section>
 
+<section id="smart" class="tab" hidden>
+  <div class="card">
+    <h2>Subscribe Guard: before you join, and after</h2>
+    <p class="hint">Delta's Algo Marketplace sorts strategies by the last 7 days, and shows backtest returns when a strategy is new. Subscribe Smart checks every strategy against its own live trades from Delta's public Marketplace data, then says whether to join, how, and with how much.</p>
+    <div class="row">
+      <label class="inline">Worst month I can accept (₹) <input id="sBudget" type="number" value="10000" min="100" step="500"></label>
+      <button id="runSmart" class="primary">Check every strategy</button>
+      <span id="smartSrc" class="hint"></span>
+    </div>
+    <div id="smartSummary" class="stats"></div>
+  </div>
+  <div class="cols wide">
+    <div class="card"><div id="smartTable" class="empty">Press “Check every strategy”.</div></div>
+    <div id="smartDetail" class="stack"><div class="card empty">Pick a strategy to see why.</div></div>
+  </div>
+  <h2 style="margin-top:22px">Strategies you follow</h2>
+  <div id="watchOut" class="stack"></div>
+</section>
+
 <section id="bot" class="tab" hidden>
   <div class="cols">
     <div class="card">
@@ -84,7 +104,7 @@
 
 <section id="brief" class="tab" hidden>
   <div class="card">
-    <h2>What happened since you armed Away Mode</h2>
+    <h2>Morning Brief: your night and your strategies</h2>
     <button id="loadBrief" class="primary">Build my brief</button>
     <div id="briefOut"></div>
   </div>
