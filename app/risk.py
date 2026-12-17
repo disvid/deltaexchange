@@ -350,6 +350,9 @@ def assess(legs, chain, pred, iv_shock, now, wake, budget):
             out["action"] = "PAUSE"
     if pred["unsure"]:
         out["action"] = "PAUSE"  # guardrail: when unsure, only stop new entries
+    if out["action"] != "HEDGE":   # a recommendation only makes sense when there is something to place
+        out["recommend"] = out["recommend_reason"] = None
+        out["night_plan"] = None if out["action"] == "PAUSE" else out["night_plan"]
     return out
 
 
