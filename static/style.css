@@ -125,3 +125,45 @@ details summary{cursor:pointer;color:#a48cff;font-weight:600;margin:6px 0}
 .big small{font-size:13px;font-weight:400}
 #protect{max-width:960px;margin:auto}
 @media(max-width:900px){.cols.wide{grid-template-columns:1fr}}
+
+/* ---- status strip, hero, equation strips, simple view, judge mode ---- */
+.strip{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:6px 20px;background:var(--panel2);border-bottom:1px solid var(--line);font:11px/1.6 ui-monospace,Consolas,monospace;color:var(--mute)}
+.strip .grow{flex:1}.strip b{color:var(--ink);font-weight:600}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--faint);margin-right:6px;vertical-align:middle}
+.dot.ok{background:var(--green)}.dot.warn{background:var(--amber)}.dot.bad{background:var(--red)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:4px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:3px 10px;font:11px Inter,system-ui,sans-serif;background:none;color:var(--mute)}
+.seg button.on{background:var(--accent);color:#fff}
+.judgewrap{position:relative}
+.judge{background:var(--red);border-color:var(--red);color:#fff;font:600 11px Inter,system-ui,sans-serif;padding:4px 10px}
+.judgemenu{position:absolute;right:0;top:30px;z-index:20;width:340px;background:var(--panel);border:1px solid var(--line2);border-radius:6px;padding:10px;box-shadow:0 10px 30px #0008;font-family:Inter,system-ui,sans-serif}
+.judgemenu button{display:block;width:100%;text-align:left;margin-top:6px;font-size:12px}
+.hero{padding:18px 4px 6px}
+.kicker{font:600 11px Inter,system-ui,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:var(--mute)}
+.headline{font-size:34px;line-height:1.12;font-weight:800;letter-spacing:-.8px;margin:8px 0 14px}
+.headline span{color:var(--red)}
+.herostats{display:grid;grid-template-columns:repeat(3,1fr);border-top:2px solid var(--ink);margin-bottom:14px}
+.herostats div{padding:10px 12px 12px 0;border-right:1px solid var(--line)}.herostats div:last-child{border-right:0}
+.herostats small{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute)}
+.herostats b{font-size:26px;font-weight:700}
+.eq{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
+.eqc{flex:1;min-width:112px;border:1px solid var(--line2);border-radius:5px;padding:8px 10px;background:var(--panel2)}
+.eqc small{display:block;font-size:10px;color:var(--mute);text-transform:uppercase;letter-spacing:.5px}
+.eqc b{display:block;font-size:20px;font-weight:700;margin:2px 0}.eqc span{font-size:11px;color:var(--mute)}
+.eqc.bad{border-color:var(--red)}.eqc.bad b{color:var(--red)}.eqc.good b{color:var(--green)}
+.eqc.verdict{border-width:2px}.eqc.verdict.OK{border-color:var(--green)}.eqc.verdict.STAGGER{border-color:var(--amber)}
+.eqc.verdict.AVOID{border-color:var(--red);background:rgba(246,70,93,.12)}.eqc.verdict.WAIT{border-color:var(--mute)}
+.eqc.verdict.NIGHT,.eqc.verdict.HEDGE{border-color:var(--accent);background:rgba(124,92,255,.12)}
+.eqarrow{align-self:center;color:var(--faint);font-size:18px}
+.bbar{position:relative;height:10px;border-radius:5px;background:var(--panel2);border:1px solid var(--line);margin:8px 0 4px;overflow:visible}
+.bbar i{position:absolute;top:0;bottom:0;left:0;border-radius:5px}
+.bbar .tick{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--ink)}
+.receipt{border:1px dashed var(--line2);border-radius:6px;padding:12px;margin-top:12px;font-size:12px}
+.receipt dt{color:var(--mute);font-size:10px;text-transform:uppercase;letter-spacing:.5px;margin-top:6px}.receipt dd{margin:0}
+body.simple .detail{display:none!important}
+body.simple ol.why li:nth-child(n+4){display:none}
+@media(max-width:800px){.headline{font-size:26px}.herostats b{font-size:20px}.eqarrow{display:none}}
+.simple-only{display:none}body.simple .simple-only{display:block}
+#smartDetail .eq{display:grid;grid-template-columns:repeat(4,1fr)}#smartDetail .eqarrow{display:none}
+#smartDetail .eqc.verdict{grid-column:1/-1}
+@media(max-width:1100px){#smartDetail .eq{grid-template-columns:repeat(2,1fr)}}

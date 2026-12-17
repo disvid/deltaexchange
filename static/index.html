@@ -27,6 +27,22 @@
   <button data-tab="replay">Replay a real night</button>
   <button data-tab="value">For Delta</button>
 </nav>
+<div id="strip" class="strip">
+  <span id="sLive"><i class="dot"></i>Connecting to Delta…</span>
+  <span id="sKey"></span>
+  <span id="sOrder"></span>
+  <span class="grow"></span>
+  <div class="seg" id="viewSeg" title="Simple shows the answer; Detailed adds every chart and table"><button data-view="simple">Simple</button><button data-view="detailed">Detailed</button></div>
+  <div class="judgewrap"><button id="judge" class="judge" type="button">Judge mode ▾</button>
+    <div id="judgeMenu" class="judgemenu" hidden>
+      <p class="hint">One click each. Every number is recomputed live.</p>
+      <button data-demo="broke">1 · A strategy that broke after people joined</button>
+      <button data-demo="night">2 · A risky night: short BTC strangle, ₹1,000 budget</button>
+      <button data-demo="fed">3 · Same night, but the Fed decides tonight</button>
+      <button data-demo="replay">4 · Replay the 9 Dec Fed night on real prices</button>
+      <button data-demo="delta">5 · What Delta gets</button>
+    </div></div>
+</div>
 
 <main>
 <section id="away" class="tab" hidden>
@@ -80,6 +96,11 @@
 </section>
 
 <section id="smart" class="tab">
+  <div class="hero">
+    <div class="kicker">Delta Algo Marketplace · live</div>
+    <h1 class="headline">Delta's card shows the last 7 days.<br><span>Subscribe Guard shows what subscribers actually got.</span></h1>
+    <div id="heroStats" class="herostats"></div>
+  </div>
   <div class="card">
     <h2>Subscribe Guard: before you join, and after</h2>
     <p class="hint">Delta's Algo Marketplace sorts strategies by the last 7 days, and shows backtest returns when a strategy is new. Subscribe Guard checks every strategy against its own live trades from Delta's public Marketplace data, then says whether to join, how, and with how much.</p>

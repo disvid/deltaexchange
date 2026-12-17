@@ -235,7 +235,7 @@ def analyse(s, budget_inr=10000.0, now=None):
         verdict, headline = "AVOID", "Losing money live"
     elif live_annual < MIN_ANNUAL:
         verdict, headline = "AVOID", "Barely making money live"
-        reasons.append(f"Live it earns about {live_annual:.0f}% a year, under the {MIN_ANNUAL:.0f}% we ask for, "
+        reasons.insert(0, f"Live it earns about {live_annual:.0f}% a year, under the {MIN_ANNUAL:.0f}% we ask for, "
                        f"while its dips have reached {max_dd:.0f}%. Not worth the risk.")
     elif hot or (lose_share is not None and lose_share >= 0.4):
         verdict, headline = "STAGGER", "Join in 3 parts, one each week"

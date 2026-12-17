@@ -21,6 +21,7 @@ STATE = {"ready": False, "error": None}
 PLANS: dict = {}    # plan_id -> server-built orders (clients can only send these)
 ARMED: dict = {}    # session_id -> armed Away Mode
 latest_armed: list = []
+LAST_ORDER: dict = {}    # last order Delta accepted, shown in the status strip
 
 
 def _warmup():
@@ -230,7 +231,15 @@ def to_json(x):
 @app.get("/api/status")
 def status():
     report = model.train()["report"] if STATE["ready"] else None
-    return {**STATE, "model": report, "inr_per_usd": config.INR_PER_USD,
+    spots = {}
+    for u in config.UNDERLYINGS:
+        try:
+            t = delta._get(f"/v2/tickers/{u}USD", ttl=10)
+            spots[u] = float(t.get("mark_price") or t.get("spot_price") or 0)
+        except Exception:  # noqa: BLE001 - the strip just shows the price as unavailable
+            pass
+    return {**STATE, "model": report, "inr_per_usd": config.INR_PER_USD, "spots": spots, "spots_at": time.time(),
+            "last_order": LAST_ORDER or None, "testnet": "testnet" in config.TRADE_URL,
             "market_url": config.MARKET_URL, "trade_url": config.TRADE_URL,
             "has_key": bool(config.API_KEY), "can_send": config.CAN_SEND,
             "llm": bool(config.LLM_API_KEY), "upcoming_events": model.events_between(time.time(), time.time() + 45 * 86400)}
@@ -323,6 +332,7 @@ def execute(req: Execute, session_id: str = ""):
                 sent = delta.send_order(payload, note)
                 plan.setdefault("placed", []).append((sent["order_id"], sent["product_id"]))
                 results.append({"mode": "testnet", "ok": True, **sent})
+                LAST_ORDER.update(id=sent["order_id"], kind=plan["kind"], symbol=payload.get("product_symbol"), time=time.time())
             except delta.DeltaError as e:
                 results.append({"mode": "testnet", "ok": False, "error": str(e), "request": delta.dry_request(payload)})
     else:
