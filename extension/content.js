@@ -7,8 +7,8 @@
   document.documentElement.appendChild(host);
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML = `
-  <style>:host{--panel:#16181f;--panel2:#1c1f27;--line:#2a2e39;--line2:#383d4b;--ink:#e8eaee;--mute:#8b92a1;--bg:#0b0c10;--accent:#7c5cff;--green:#2ebd85;--red:#f6465d;--amber:#f0b429}
-    :host(.light){--panel:#fff;--panel2:#f0f1f4;--line:#e1e3e8;--line2:#cfd2d9;--ink:#14161c;--mute:#656c7a;--bg:#f4f5f7;--accent:#5b3fe0;--green:#0e9f6e;--red:#e0253f;--amber:#b7791f}
+  <style>:host{--panel:#16181f;--panel2:#1c1f27;--line:#2a2e39;--line2:#383d4b;--ink:#e8eaee;--mute:#8b92a1;--bg:#0b0c10;--accent:#3d8bff;--green:#2ebd85;--red:#f6465d;--amber:#f0b429}
+    :host(.light){--panel:#fff;--panel2:#f0f1f4;--line:#e1e3e8;--line2:#cfd2d9;--ink:#14161c;--mute:#656c7a;--bg:#f4f5f7;--accent:#1f63e6;--green:#0e9f6e;--red:#e0253f;--amber:#b7791f}
 
     *{box-sizing:border-box;font-family:Inter,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
     .fab{position:fixed;right:18px;bottom:18px;z-index:2147483647;display:flex;align-items:center;gap:8px;background:var(--accent);color:#fff;border:0;border-radius:6px;padding:10px 16px;font-weight:600;font-size:13px;cursor:pointer;box-shadow:0 4px 16px #0008}
@@ -37,7 +37,7 @@
     .step .n{position:absolute;left:10px;top:10px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center}
     .step h4{margin:0 0 4px;font-size:13px}
     .amber{color:var(--amber)}
-    details{margin-top:6px}summary{cursor:pointer;color:#a48cff;font-weight:600;font-size:12px}
+    details{margin-top:6px}summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:12px}
     details ul{margin:6px 0 0;padding-left:16px}details li{margin:3px 0;font-size:12px}
   </style>
   <button class="fab" id="fab"><svg viewBox="0 0 26 26"><path d="M3 21 13 3l10 18z" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M8.5 16.5h9" stroke="#2ebd85" stroke-width="2.4" stroke-linecap="round"/></svg>Autopilot</button>

@@ -14,8 +14,8 @@
   host.id = "subscribe-guard-root";
   document.documentElement.appendChild(host);
   const root = host.attachShadow({mode: "open"});
-  root.innerHTML = `<style>:host{--panel:#16181f;--panel2:#1c1f27;--line:#2a2e39;--ink:#e8eaee;--mute:#8b92a1;--accent:#7c5cff;--green:#2ebd85;--red:#f6465d}
-    :host(.light){--panel:#fff;--panel2:#f0f1f4;--line:#e1e3e8;--ink:#14161c;--mute:#656c7a;--accent:#5b3fe0;--green:#0e9f6e;--red:#e0253f}
+  root.innerHTML = `<style>:host{--panel:#16181f;--panel2:#1c1f27;--line:#2a2e39;--ink:#e8eaee;--mute:#8b92a1;--accent:#3d8bff;--green:#2ebd85;--red:#f6465d}
+    :host(.light){--panel:#fff;--panel2:#f0f1f4;--line:#e1e3e8;--ink:#14161c;--mute:#656c7a;--accent:#1f63e6;--green:#0e9f6e;--red:#e0253f}
     
     *{box-sizing:border-box;font-family:Inter,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
     .pop{position:fixed;z-index:2147483647;width:380px;max-width:calc(100vw - 24px);max-height:75vh;overflow:auto;background:var(--panel);color:var(--ink);

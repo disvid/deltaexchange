@@ -591,7 +591,7 @@ function promiseChart(rows) {
       <line x1="${x(r.live_annual_pct)}" x2="${x(r.backtest_annual_pct)}" y1="${y}" y2="${y}" stroke="var(--line2)" stroke-width="3" stroke-linecap="round"/>
       <circle cx="${x(r.backtest_annual_pct)}" cy="${y}" r="5" fill="var(--amber)"/>
       <circle cx="${x(r.live_annual_pct)}" cy="${y}" r="5" fill="${liveC}"/>
-      <text x="${x(r.backtest_annual_pct) + 9}" y="${y + 4}" class="val">${clipped ? "live " + Math.round(r.live_annual_pct) + "%/yr, off the scale ◂" : ""}</text></g>`;
+      <text x="${x(r.backtest_annual_pct) + 9}" y="${y + 4}" class="val">${clipped ? "◂ live " + Math.round(r.live_annual_pct) + "%/yr" : ""}</text></g>`;
   });
   return `<svg class="mchart" viewBox="0 0 ${W} ${H}">${g}</svg>
     <div class="legend"><span><i style="background:var(--amber);height:8px;width:8px;border-radius:50%"></i>Backtest promise (%/yr)</span><span><i style="background:var(--green);height:8px;width:8px;border-radius:50%"></i>Live, 10%/yr or more</span><span><i style="background:var(--red);height:8px;width:8px;border-radius:50%"></i>Live, under 10%/yr</span></div>`;
