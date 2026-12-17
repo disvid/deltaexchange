@@ -96,3 +96,7 @@ One example hedge (100-lot BTC strangle, two wings) is 2 orders in and 2 out, ab
 - Worst cases for BTC and ETH are added together, which is conservative.
 - Replay assumes a 3% half-spread because past order books are not published.
 - "Subscribe Smart" from Round 1 is not part of this prototype.
+
+## Optional: Autopilot button on delta.exchange
+
+`extension/` is a Chrome extension that adds a floating **Autopilot** button to Delta Exchange pages. It reads your account positions through this app, shows the overnight worst case and places the hedge. Chrome → `chrome://extensions` → Developer mode → **Load unpacked** → choose the `extension` folder. It is a demo extra; the web app is the prototype.

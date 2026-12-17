@@ -5,6 +5,7 @@ import time
 import uuid
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -13,6 +14,9 @@ from . import config, delta, explain, model, replay, risk
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 app = FastAPI(title="Delta Autopilot")
+# The Chrome extension calls this API from its own origin. Only extension origins are allowed.
+app.add_middleware(CORSMiddleware, allow_origin_regex=r"^chrome-extension://[a-p]{32}$",
+                   allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 STATE = {"ready": False, "error": None}
 PLANS: dict = {}    # plan_id -> server-built orders (clients can only send these)
 ARMED: dict = {}    # session_id -> armed Away Mode
