@@ -428,7 +428,7 @@ async function drawTonightSubs() {
       ${legs.length ? `<p>Open right now${w.open_since ? " since " + ist(w.open_since) : ""}, scaled to your amount:</p>
         <table>${legs.map(l => `<tr><td>${l.lots < 0 ? "Short" : "Long"} ${Math.abs(l.lots)} × ${esc(l.symbol)}</td><td class="hint">${COVERED.test(l.symbol) ? "" : "not covered yet (BTC and ETH only)"}</td></tr>`).join("")}</table>
         ${ok.length ? `<button class="primary" data-addlegs='${esc(JSON.stringify(ok.map(l => ({symbol: l.symbol, lots: l.lots}))))}'>Add to tonight's positions</button>` : ""}`
-      : `<p class="hint">No trade open right now, so it adds nothing to tonight. Check again before you sleep.</p>`}</div>`;
+      : `<p class="hint">No trade open right now, so it adds nothing to tonight yet.${w.usual ? ` It usually opens around <b>${w.usual.open_ist} IST</b> and holds about ${Math.round(w.usual.hold_hours)} hours${w.usual.overnight ? ", so expect it to be open while you sleep: check again before bed" : ""}. Its last trade started ${w.usual.days_since_last === 0 ? "today" : w.usual.days_since_last === 1 ? "yesterday" : w.usual.days_since_last + " days ago"}.` : " Check again before you sleep."}</p>`}</div>`;
   }).join("");
   el.querySelectorAll("[data-addlegs]").forEach(b => b.onclick = () => {
     for (const l of JSON.parse(b.dataset.addlegs)) {

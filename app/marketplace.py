@@ -22,6 +22,7 @@ IST = 19800                     # seconds east of UTC
 CAPITAL = 1000.0                # Delta's live record is P&L on $1,000
 SNAPSHOT = Path(__file__).resolve().parent.parent / "data" / "marketplace.json"
 TTL = 900
+MIN_ANNUAL = 10.0               # % a year live; below this the reward does not justify the dips
 _lock = threading.Lock()
 _mem = {"t": 0.0, "data": None, "source": None}
 
@@ -232,6 +233,10 @@ def analyse(s, budget_inr=10000.0, now=None):
         verdict, headline = "WAIT", "Too new: mostly backtest so far"
     elif live_pct < 0 or live_annual < 0:
         verdict, headline = "AVOID", "Losing money live"
+    elif live_annual < MIN_ANNUAL:
+        verdict, headline = "AVOID", "Barely making money live"
+        reasons.append(f"Live it earns about {live_annual:.0f}% a year, under the {MIN_ANNUAL:.0f}% we ask for, "
+                       f"while its dips have reached {max_dd:.0f}%. Not worth the risk.")
     elif hot or (lose_share is not None and lose_share >= 0.4):
         verdict, headline = "STAGGER", "Join in 3 parts, one each week"
     else:
@@ -360,6 +365,7 @@ def watch_one(w, now=None):
     open_legs = [{"symbol": sym, "lots": int(round(n * scale)), "per_1000": n}
                  for sym, n in ((open_trade or {}).get("open_legs") or {}).items()]
     night_share = sum(1 for t in s["trades"] if _held_overnight(t, now)) / max(len(s["trades"]), 1)
+    usual = _usual_schedule(s["trades"], now)
     nxt = next((t for t in tranches if t["state"] == "upcoming"), None)
 
     lines = [f"Since you joined {days_in} day{'s' if days_in != 1 else ''} ago it has made {end:+.1f}% on capital; your money in it: "
@@ -392,7 +398,22 @@ def watch_one(w, now=None):
             "deployed_inr": round(deployed_usd * config.INR_PER_USD), "pnl_inr": round(pnl_usd * config.INR_PER_USD),
             "path": [round(float(v), 2) for v in path], "open_now": open_now, "first_flag": first_flag,
             "open_legs": open_legs, "open_since": open_trade["open"] if open_trade else None,
-            "night_share": round(night_share, 2), "source": source}
+            "night_share": round(night_share, 2), "usual": usual, "source": source}
+
+
+def _usual_schedule(trades, now):
+    """When it usually opens (IST clock time) and how long it holds, from its last 20 closed trades."""
+    closed = [t for t in trades if t["close"]][-20:]
+    if len(closed) < 5:
+        return None
+    mins = np.array([((t["open"] + IST) % DAY) / 60 for t in closed])
+    ang = mins / 1440 * 2 * np.pi                       # circular mean, so 23:50 and 00:10 average to midnight
+    m = int(round((np.arctan2(np.sin(ang).mean(), np.cos(ang).mean()) % (2 * np.pi)) / (2 * np.pi) * 1440)) % 1440
+    hold = float(np.median([(t["close"] - t["open"]) / 3600 for t in closed]))
+    last = max(t["open"] for t in trades)
+    return {"open_ist": f"{m // 60:02d}:{m % 60:02d}", "hold_hours": round(hold, 1),
+            "overnight": bool(np.mean([_held_overnight(t, now) for t in closed]) >= 0.5),
+            "days_since_last": int((now - last) // DAY)}
 
 
 def _save_watch():

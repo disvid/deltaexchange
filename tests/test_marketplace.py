@@ -77,3 +77,17 @@ def test_open_multileg_trade_is_open_and_scaled():
         {"created_at": "2026-12-17T09:00:00Z", "side": "buy", "size": "126", "product_symbol": "C-BTC-61200-181226"},
         {"created_at": "2026-12-17T09:00:01Z", "side": "buy", "size": "126", "product_symbol": "P-BTC-57600-181226"}]})
     assert closed["close"] is not None and not closed["open_legs"]
+
+
+def test_barely_profitable_strategy_is_avoid():
+    rng = np.random.default_rng(8)
+    pnls = list(rng.normal(0.05, 6, 240))              # roughly flat over 8 months
+    pnls[-1] += 30 - sum(pnls)                         # end at +3% on capital (about 4.5% a year)
+    r = marketplace.analyse(_strategy(pnls))
+    assert r["verdict"] == "AVOID" and r["headline"] == "Barely making money live"
+
+
+def test_usual_schedule_overnight():
+    s = _strategy([5.0] * 30, hours=18)
+    u = marketplace._usual_schedule(s["trades"], time.time())
+    assert u["overnight"] and 17 <= u["hold_hours"] <= 19 and u["days_since_last"] >= 0
