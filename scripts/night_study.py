@@ -29,6 +29,9 @@ SLEEP, WAKE = (23, 30), (8, 0)
 COVERED = ("BTC", "ETH")
 CV = {"BTC": 0.001, "ETH": 0.01}
 WINGS = 5
+# Default: the four biggest Marketplace strategies the night guard covers, plus XRP Directional (counted only).
+ONLY = ["BTC Consistent Strangles", "ETH Consistent Strangles", "ETH Momentum - 2X Leverage", "ETH Momentum",
+        "XRP Directional"]
 
 
 def _ts(s):
@@ -192,7 +195,7 @@ def assess_night(und, arm, wake, legs_raw):
 
 def run():
     now = time.time()
-    strategies = delta._get("/v2/strategies")
+    strategies = [s for s in delta._get("/v2/strategies") if not ONLY or s["name"] in ONLY]
     out = {"amount_usd": AMOUNT_USD, "budget_usd": BUDGET_USD, "budget_pct": BUDGET_PCT,
            "window": "23:30 to 08:00 IST", "generated": now, "strategies": []}
 
@@ -217,16 +220,18 @@ def run():
                         m[1][sym] = m[1].get(sym, 0) + n
         nights = [(arm, w, und, {k: v for k, v in lg.items() if abs(v) > 1e-9}) for (arm, und), (w, lg) in merged.items()]
         entry = {"id": s["id"], "name": s["name"], "coins": sorted(coins), "nights_held": len(nights), "nights": []}
-        for arm, wake, und, lg in sorted(nights, key=lambda x: x[0]):
-            if not lg:
-                continue
+        def one(night):
+            arm, wake, und, lg = night
             if und not in COVERED:
-                entry["nights"].append({"arm": arm, "und": und, "action": "NOT_COVERED"})
-                continue
+                return {"arm": arm, "und": und, "action": "NOT_COVERED"}
             try:
-                entry["nights"].append(assess_night(und, arm, wake, lg))
+                return assess_night(und, arm, wake, lg)
             except Exception as e:  # keep going; record why
-                entry["nights"].append({"arm": arm, "und": und, "skip": str(e)[:160]})
+                return {"arm": arm, "und": und, "skip": str(e)[:160]}
+
+        jobs = [n for n in sorted(nights, key=lambda x: x[0]) if n[3]]
+        with ThreadPoolExecutor(6) as ex:  # most of the time is waiting for Delta's API
+            entry["nights"] = list(ex.map(one, jobs))
         out["strategies"].append(entry)
         print(f"{s['name']}: {len(nights)} nights", flush=True)
         (config.DATA_DIR.parent / "static" / "night_study.json").write_text(json.dumps(out))
