@@ -226,6 +226,24 @@ $("#runBt").onclick = () => busy($("#runBt"), $("#btOut"), async () => {
     ${chart(d.dates, d.rows.map((r, i) => ({name: r.policy, color: colors[i], y: r.equity})), {xfmt: t => new Date(t * 1000).toLocaleDateString("en-IN", {day: "numeric", month: "short"})})}`;
   drawValue();
 });
+$("#runSweep").onclick = () => busy($("#runSweep"), $("#btOut"), async () => {
+  // Same backtest at several budgets: is the model's edge over random picks consistent, or one lucky setting?
+  const budgets = [5000, 8000, 12000, 20000, 30000], rows = [];
+  for (const b of budgets) {
+    $("#btOut").innerHTML = `<div class="card empty">Backtesting budget ₹${b.toLocaleString("en-IN")} (${rows.length + 1} of ${budgets.length})…</div>`;
+    const d = await api("/api/backtest", {underlying: $("#vUnd").value, nights: +$("#vNights").value,
+      otm_pct: +$("#vOtm").value, budget_inr: b, lots: +$("#vLots").value});
+    rows.push({b, n: d.nights, ai: d.rows[2], rnd: d.rows[3], never: d.rows[0]});
+  }
+  const pct = (a, r) => r ? Math.round((1 - a / r) * 100) : 0;
+  $("#btOut").innerHTML = `<p><b>Model-picked nights vs the same number of random nights, ${$("#vUnd").value}, ${rows[0].n} nights.</b>
+    Drawdown is lower in ${rows.filter(r => r.ai.max_drawdown_usd < r.rnd.max_drawdown_usd).length} of ${rows.length} budgets.</p>
+    <table><tr><th>Budget</th><th>Nights hedged</th><th>Max drawdown: model vs random</th><th>Total P&L: model vs random</th><th>Never hedge P&L</th></tr>
+    ${rows.map(r => `<tr><td>₹${r.b.toLocaleString("en-IN")}</td><td>${r.ai.nights_hedged}</td>
+      <td>${inr(r.ai.max_drawdown_usd)} vs ${inr(r.rnd.max_drawdown_usd)} <b class="${r.ai.max_drawdown_usd <= r.rnd.max_drawdown_usd ? "teal" : "red"}">(${pct(r.ai.max_drawdown_usd, r.rnd.max_drawdown_usd)}% lower)</b></td>
+      <td>${inr(r.ai.total_usd)} vs ${inr(r.rnd.total_usd)}</td><td>${inr(r.never.total_usd)}</td></tr>`).join("")}</table>
+    <p class="hint">Same modelled option prices as the single backtest; random = average of 500 draws of the same number of nights.</p>`;
+});
 function drawValue() {
   if (!lastHedge) { $("#valueOut").innerHTML = `<p class="hint">Arm Away Mode on a position that breaks its budget to get a real hedge size.</p>`; return; }
   const fees = lastHedge.legs.reduce((s, l) => s + l.fees_usd, 0);

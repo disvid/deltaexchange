@@ -269,16 +269,29 @@ def execute(req: Execute, session_id: str = ""):
         raise HTTPException(409, "Prices are more than 10 minutes old. Run Away Mode again.")
     if plan["sent"]:
         raise HTTPException(409, "These orders were already submitted")
-    plan["sent"] = True
     results = []
-    for o in plan["orders"]:
-        if config.CAN_SEND:
+    if config.CAN_SEND:
+        # All or nothing: map, price and fund-check every leg before sending any, so a hedge
+        # is never left half placed.
+        try:
+            prepared = [delta.prepare_order(o) for o in plan["orders"]]
+            need = sum(c for _, _, c in prepared)
+            have = delta.available_usd() if need else 0.0
+            if need > have:
+                raise delta.DeltaError(f"These orders need about ${need:,.2f} of premium but the account has "
+                                       f"${have:,.2f} available. Nothing was sent: add demo funds or lower the lots.")
+        except delta.DeltaError as e:
+            return {"results": [{"mode": "testnet", "ok": False, "error": str(e), "request": delta.dry_request(o)}
+                                for o in plan["orders"]]}
+        plan["sent"] = True
+        for o, (payload, note, _) in zip(plan["orders"], prepared):
             try:
-                results.append({"mode": "testnet", "ok": True, **delta.place_order(o)})
+                results.append({"mode": "testnet", "ok": True, **delta.send_order(payload, note)})
             except delta.DeltaError as e:
-                results.append({"mode": "testnet", "ok": False, "error": str(e),
-                                "request": delta.dry_request(o)})
-        else:
+                results.append({"mode": "testnet", "ok": False, "error": str(e), "request": delta.dry_request(payload)})
+    else:
+        plan["sent"] = True
+        for o in plan["orders"]:
             results.append({"mode": "dry-run", "ok": True, "request": delta.dry_request(o)})
     s = ARMED.get(session_id)
     if s:

@@ -26,13 +26,23 @@ _history: dict = {}
 _models: dict = {}
 
 
+def _us_dst(y, m, d):
+    """US daylight saving: second Sunday of March to first Sunday of November."""
+    def nth_sunday(month, n):
+        first = datetime(y, month, 1)
+        return 1 + (6 - first.weekday()) % 7 + 7 * (n - 1)
+    return (m, d) >= (3, nth_sunday(3, 2)) and (m, d) < (11, nth_sunday(11, 1))
+
+
 def events():
+    """US releases in UTC. Set in New York time (CPI 08:30, FOMC 14:00), so they shift an hour with DST."""
     raw = json.loads((config.DATA_DIR / "events.json").read_text())
     out = []
-    for name, hhmm in (("FOMC", (19, 0)), ("CPI", (13, 30))):
+    for name, (hh, mm) in (("FOMC", (19, 0)), ("CPI", (13, 30))):
         for d in raw.get(name, []):
             y, m, dd = map(int, d.split("-"))
-            out.append((datetime(y, m, dd, *hhmm, tzinfo=timezone.utc).timestamp(), name))
+            shift = 1 if _us_dst(y, m, dd) else 0
+            out.append((datetime(y, m, dd, hh - shift, mm, tzinfo=timezone.utc).timestamp(), name))
     return sorted(out)
 
 

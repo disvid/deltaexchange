@@ -163,15 +163,20 @@ def trade_symbol(order):
     cp, und, strike, exp = parts
     live = _get("/v2/tickers", {"contract_types": "call_options" if cp == "C" else "put_options",
                                 "underlying_asset_symbols": und}, base=config.TRADE_URL, ttl=30)
-    if not live:
-        raise DeltaError(f"Testnet has no live {und} options")
-    best = min(live, key=lambda t: (abs(parse_expiry(t["symbol"]) - parse_expiry(sym)),
-                                    abs(_f(t["strike_price"]) - float(strike))))
+    want_k, want_t = float(strike), parse_expiry(sym)
+    # Only a close substitute keeps the hedge a hedge: strike within 3%, expiry within 3 days.
+    # ...and never an earlier expiry: a wing that expires before the position gives no protection.
+    near = [t for t in live if abs(_f(t.get("strike_price")) / want_k - 1) <= 0.03
+            and want_t <= parse_expiry(t["symbol"]) <= want_t + 3 * 86400]
+    if not near:
+        raise DeltaError(f"{sym} is not on testnet and no {und} {'call' if cp == 'C' else 'put'} within 3% "
+                         f"of that strike, expiring up to 3 days after it, is listed, so nothing was sent")
+    best = min(near, key=lambda t: (abs(_f(t["strike_price"]) - want_k), abs(parse_expiry(t["symbol"]) - want_t)))
     return best["symbol"], f"{sym} is not on testnet, used nearest contract {best['symbol']}"
 
 
-def place_order(order):
-    """Send one order to testnet. Limit price is re-read from the testnet book."""
+def prepare_order(order):
+    """Map one order to a testnet contract and price it from the testnet book, without sending."""
     sym, note = trade_symbol(order)
     t = _get(f"/v2/tickers/{sym}", base=config.TRADE_URL)
     q = t.get("quotes") or {}
@@ -183,9 +188,28 @@ def place_order(order):
         tick = _f(t.get("tick_size"), 0.1)
         payload["limit_price"] = str(round(round(_f(t.get("mark_price")) / tick) * tick, 4))
         payload["time_in_force"] = "gtc"
+    live_px = _f(order.get("limit_price"))
+    if order["side"] == "buy" and live_px > 0 and _f(payload["limit_price"]) > 2 * live_px + 1:
+        raise DeltaError(f"Testnet asks {payload['limit_price']} for {sym}, more than twice Delta's live price "
+                         f"{order['limit_price']}, so nothing was sent")
+    cost = _f(payload["limit_price"]) * _f(t.get("contract_value"), 0.001) * payload["size"]
+    return payload, note, (cost if order["side"] == "buy" else 0.0)
+
+
+def send_order(payload, note=None):
     res = signed("POST", "/v2/orders", payload)["result"]
     return {"sent": payload, "note": note, "order_id": res.get("id"), "state": res.get("state"),
             "unfilled_size": res.get("unfilled_size")}
+
+
+def available_usd():
+    bal = signed("GET", "/v2/wallet/balances")["result"]
+    return sum(_f(b.get("available_balance")) for b in bal if b.get("asset_symbol") in ("USD", "USDT"))
+
+
+def place_order(order):
+    payload, note, _ = prepare_order(order)
+    return send_order(payload, note)
 
 
 def account():
