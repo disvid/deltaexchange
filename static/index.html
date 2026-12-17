@@ -3,29 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Delta Autopilot</title>
+<title>Autopilot · Risk guard for Delta traders</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header>
-  <div>
-    <h1>Delta Autopilot</h1>
-    <p>It watches the hours you don't.</p>
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 26 26" aria-hidden="true"><path d="M3 21 13 3l10 18z" fill="none" stroke="#7c5cff" stroke-width="2.2" stroke-linejoin="round"/><path d="M8.5 16.5h9" stroke="#2ebd85" stroke-width="2.2" stroke-linecap="round"/></svg>
+    <h1>Autopilot</h1><span class="demo">Testnet</span>
+    <span class="tagline">Risk guard for Delta traders: before you subscribe, and while you sleep</span>
   </div>
   <div id="badges" class="badges"></div>
 </header>
 
 <nav id="tabs">
-  <button data-tab="away" class="on">1 · Away Mode</button>
-  <button data-tab="smart">2 · Subscribe Guard</button>
-  <button data-tab="bot">3 · Bot Gateway</button>
-  <button data-tab="brief">4 · Morning Brief</button>
-  <button data-tab="replay">5 · Replay a real night</button>
-  <button data-tab="value">6 · Why AI + value</button>
+  <span class="navlabel">Your day with Autopilot</span>
+  <button data-tab="smart" class="on step"><i>1</i> Pick a strategy</button>
+  <button data-tab="away" class="step"><i>2</i> Tonight's positions</button>
+  <button data-tab="protect" class="step"><i>3</i> Protect the night</button>
+  <button data-tab="brief" class="step"><i>4</i> Morning brief</button>
+  <span class="navlabel sep">More</span>
+  <button data-tab="bot">Bot Gateway</button>
+  <button data-tab="replay">Replay a real night</button>
+  <button data-tab="value">For Delta</button>
 </nav>
 
 <main>
-<section id="away" class="tab">
+<section id="away" class="tab" hidden>
   <div class="cols">
     <div class="card">
       <h2>Your positions</h2>
@@ -44,7 +48,7 @@
       </div>
       <p class="hint" id="account"></p>
 
-      <h2>Going offline?</h2>
+      <h3>Going offline?</h3>
       <label>Most I can lose by morning (₹) <input id="budget" type="number" value="2000" min="1" step="100"></label>
       <label>Away until (IST) <input id="wake" type="time" value="08:00"></label>
 
@@ -55,19 +59,30 @@
         <label class="inline"><input type="checkbox" class="ev" value="FOMC"> Fed decision tonight</label>
         <label class="inline"><input type="checkbox" class="ev" value="CPI"> US CPI tonight</label>
       </div>
-      <button id="arm" class="primary">Arm Away Mode</button>
+      <button id="arm" class="primary">Arm Away Mode: protect the night →</button>
     </div>
-
-    <div id="result" class="stack">
-      <div class="card empty">Add positions (or pick a preset) and press <b>Arm Away Mode</b>.</div>
+    <div class="stack">
+      <div class="card" id="tonightSubs"><h2>Your strategies tonight</h2><p class="hint">Strategies you follow from step 1 show here, with any trade they have open right now.</p></div>
+      <div class="card"><h2>How tonight works</h2>
+        <ol class="why"><li>Add what you hold (or import it from Delta) and say how much you can lose by morning.</li>
+        <li>Autopilot predicts tonight's move range and finds your worst plausible loss.</li>
+        <li>If that breaks your budget, it picks the cheapest protection: stop orders on Delta or an option hedge.</li>
+        <li>In the morning you get one brief: what moved, what fired, and how your strategies did.</li></ol></div>
     </div>
   </div>
 </section>
 
-<section id="smart" class="tab" hidden>
+<section id="protect" class="tab" hidden>
+  <div id="result" class="stack">
+    <div class="card empty">Set up tonight in step 2, then press <b>Arm Away Mode</b>.</div>
+  </div>
+  <div class="nextbar"><button data-go="away">← Change tonight's positions</button><button class="primary" data-go="brief">Next: Morning brief →</button></div>
+</section>
+
+<section id="smart" class="tab">
   <div class="card">
     <h2>Subscribe Guard: before you join, and after</h2>
-    <p class="hint">Delta's Algo Marketplace sorts strategies by the last 7 days, and shows backtest returns when a strategy is new. Subscribe Smart checks every strategy against its own live trades from Delta's public Marketplace data, then says whether to join, how, and with how much.</p>
+    <p class="hint">Delta's Algo Marketplace sorts strategies by the last 7 days, and shows backtest returns when a strategy is new. Subscribe Guard checks every strategy against its own live trades from Delta's public Marketplace data, then says whether to join, how, and with how much.</p>
     <div class="row">
       <label class="inline">Worst month I can accept (₹) <input id="sBudget" type="number" value="10000" min="100" step="500"></label>
       <button id="runSmart" class="primary">Check every strategy</button>
@@ -81,6 +96,7 @@
   </div>
   <h2 style="margin-top:22px">Strategies you follow</h2>
   <div id="watchOut" class="stack"></div>
+  <div class="nextbar"><span class="hint">Following a strategy, or holding your own positions tonight?</span><button class="primary" data-go="away">Next: Tonight's positions →</button></div>
 </section>
 
 <section id="bot" class="tab" hidden>
@@ -104,8 +120,8 @@
 
 <section id="brief" class="tab" hidden>
   <div class="card">
-    <h2>Morning Brief: your night and your strategies</h2>
-    <button id="loadBrief" class="primary">Build my brief</button>
+    <h2>Morning brief: your night and your strategies</h2>
+    <button id="loadBrief">Refresh brief</button>
     <div id="briefOut"></div>
   </div>
 </section>
@@ -130,6 +146,11 @@
 </section>
 
 <section id="value" class="tab" hidden>
+  <div class="card">
+    <h2>What Delta gets</h2>
+    <p class="hint">One layer on top of Delta's existing APIs: Marketplace data, the option chain and native stop orders. No new infrastructure.</p>
+    <div id="deltaValue"></div>
+  </div>
   <div class="card">
     <h2>Why it needs AI: picking the nights</h2>
     <p class="hint">Sells a strangle every night and compares hedging policies. Price moves are real Delta candles; option prices are modelled (Black-Scholes on trailing volatility), so treat the figures as a comparison, not a track record.</p>
@@ -158,7 +179,7 @@
   </div>
 </section>
 </main>
-<footer>Prototype for the Delta Exchange × Techfest hackathon · Team Pengus · Not investment advice. Orders go to Delta testnet or stay as a dry run.</footer>
+<footer>Prototype for the Delta Exchange × Techfest hackathon · Team Pengus · Not investment advice · Orders go to Delta testnet or stay as a dry run</footer>
 <script src="/static/app.js"></script>
 </body>
 </html>

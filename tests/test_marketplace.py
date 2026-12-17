@@ -65,3 +65,15 @@ def test_watch_normal_noise_says_hold(monkeypatch, tmp_path):
     w = marketplace.add_watch(1, 85000, 20000, s["trades"][170]["open"], "now")
     assert w["status"] == "NORMAL" and w["action"].startswith("Hold")
     assert len(marketplace.list_watch()) == 1
+
+
+def test_open_multileg_trade_is_open_and_scaled():
+    t = {"trade_id": 9, "pnl": "0", "fills": [
+        {"created_at": "2026-12-17T05:50:27Z", "side": "sell", "size": "126", "product_symbol": "C-BTC-61200-181226"},
+        {"created_at": "2026-12-17T05:50:28Z", "side": "sell", "size": "126", "product_symbol": "P-BTC-57600-181226"}]}
+    c = marketplace._compact(t)
+    assert c["close"] is None and c["open_legs"]["C-BTC-61200-181226"] == -126
+    closed = marketplace._compact({**t, "fills": t["fills"] + [
+        {"created_at": "2026-12-17T09:00:00Z", "side": "buy", "size": "126", "product_symbol": "C-BTC-61200-181226"},
+        {"created_at": "2026-12-17T09:00:01Z", "side": "buy", "size": "126", "product_symbol": "P-BTC-57600-181226"}]})
+    assert closed["close"] is not None and not closed["open_legs"]

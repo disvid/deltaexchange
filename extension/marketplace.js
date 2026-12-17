@@ -5,7 +5,7 @@
   const send = m => new Promise(r => chrome.runtime.sendMessage(m, r));
   const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const LABEL = {OK: "Subscribe", STAGGER: "Join in parts", WAIT: "Wait", AVOID: "Avoid for now"};
-  const COLOR = {OK: "#1c6b5e", STAGGER: "#a86a00", WAIT: "#7a7468", AVOID: "#b93a2c"};
+  const COLOR = {OK: "#1f9e6e", STAGGER: "#c48a10", WAIT: "#5d6473", AVOID: "#d93a50"};
   const pct = v => v === null || v === undefined ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + "%";
   let report = null, loading = false;
 
@@ -15,19 +15,19 @@
   document.documentElement.appendChild(host);
   const root = host.attachShadow({mode: "open"});
   root.innerHTML = `<style>
-    *{box-sizing:border-box;font-family:system-ui,"Segoe UI",sans-serif}
-    .pop{position:fixed;z-index:2147483647;width:380px;max-width:calc(100vw - 24px);max-height:75vh;overflow:auto;background:#fffdf8;color:#1d1b17;
-      border:1px solid #ddd6c8;border-radius:12px;box-shadow:0 8px 30px #0007;padding:14px;font-size:13px;display:none}
+    *{box-sizing:border-box;font-family:Inter,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+    .pop{position:fixed;z-index:2147483647;width:380px;max-width:calc(100vw - 24px);max-height:75vh;overflow:auto;background:#16181f;color:#e8eaee;
+      border:1px solid #2a2e39;border-radius:12px;box-shadow:0 8px 30px #0007;padding:14px;font-size:13px;display:none}
     .pop.open{display:block}
     .tag{display:inline-block;padding:2px 9px;border-radius:6px;color:#fff;font-weight:700;font-size:11px}
-    h3{margin:6px 0 8px;font:600 16px Georgia,serif}
+    h3{margin:6px 0 8px;font-size:15px;font-weight:600}
     ol{margin:6px 0;padding-left:18px}li{margin:4px 0;line-height:1.4}
-    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.mute{color:#6c675d;font-size:12px}
-    .stats{display:flex;gap:6px;margin:8px 0}.stat{flex:1;border:1px solid #ddd6c8;border-radius:8px;padding:6px 8px}
-    .stat small{display:block;color:#6c675d;font-size:11px}.stat b{font:600 16px Georgia,serif}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.mute{color:#8b92a1;font-size:11px}
+    .stats{display:flex;gap:6px;margin:8px 0}.stat{flex:1;border:1px solid #2a2e39;border-radius:4px;padding:6px 8px;background:#1c1f27}
+    .stat small{display:block;color:#8b92a1;font-size:11px}.stat b{font-size:15px;font-weight:600}
     button{border:0;border-radius:8px;padding:8px 10px;font-weight:600;cursor:pointer;font-size:12px}
-    .go{background:#1c6b5e;color:#fff;width:100%;margin-top:8px}.x{background:none;margin-left:auto;font-size:16px;color:#6c675d}
-    .red{color:#b93a2c}.teal{color:#1c6b5e}
+    .go{background:#7c5cff;color:#fff;width:100%;margin-top:8px}.x{background:none;margin-left:auto;font-size:16px;color:#8b92a1}
+    .red{color:#f6465d}.teal{color:#2ebd85}
   </style><div class="pop" id="pop"></div>`;
   const pop = root.getElementById("pop");
   document.addEventListener("click", e => { if (!e.composedPath().includes(host) && !e.target.closest?.(".sg-badge")) pop.classList.remove("open"); });

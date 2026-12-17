@@ -1,4 +1,4 @@
-"""Subscribe Smart: checks every Algo Marketplace strategy against its own live trade record.
+"""Subscribe Guard: checks every Algo Marketplace strategy against its own live trade record.
 
 Data comes from Delta's public Marketplace endpoints (no key needed):
   GET /v2/strategies                          list, backtest headline, subscriber stats
@@ -34,15 +34,20 @@ def _ts(s):
 
 
 def _compact(trade):
-    """Keep only what the checks need: open time, close time (None if still open), P&L, first symbol."""
+    """Open time, close time (None while any leg is still open), P&L, and the open legs (contracts per $1,000)."""
     fills = trade.get("fills") or []
     times = [_ts(f["created_at"]) for f in fills if f.get("created_at")]
     if not times:
         return None
+    net: dict = {}
+    for f in fills:
+        size = float(f.get("size") or 0) * (1 if f.get("side") == "buy" else -1)
+        net[f.get("product_symbol")] = net.get(f.get("product_symbol"), 0.0) + size
+    open_legs = {k: round(v, 6) for k, v in net.items() if abs(v) > 1e-9}
     return {"id": trade.get("trade_id"), "open": min(times),
-            "close": max(times) if len(fills) > 1 else None,
+            "close": None if open_legs else max(times),
             "pnl": float(trade.get("pnl") or 0),
-            "symbol": fills[0].get("product_symbol")}
+            "symbol": fills[0].get("product_symbol"), "open_legs": open_legs}
 
 
 def _download():
@@ -349,13 +354,18 @@ def watch_one(w, now=None):
     loss_usd = -min(0.0, pnl_usd)
     if loss_usd > budget_usd:
         status = "OVER_BUDGET"
-    open_now = any(t["close"] is None for t in s["trades"][-3:])
+    open_trade = next((t for t in reversed(s["trades"]) if t["close"] is None), None)
+    open_now = open_trade is not None
+    scale = amount_usd / CAPITAL
+    open_legs = [{"symbol": sym, "lots": int(round(n * scale)), "per_1000": n}
+                 for sym, n in ((open_trade or {}).get("open_legs") or {}).items()]
+    night_share = sum(1 for t in s["trades"] if _held_overnight(t, now)) / max(len(s["trades"]), 1)
     nxt = next((t for t in tranches if t["state"] == "upcoming"), None)
 
-    lines = [f"Since you joined {days_in} days ago it has made {end:+.1f}% on capital; your money in it: "
+    lines = [f"Since you joined {days_in} day{'s' if days_in != 1 else ''} ago it has made {end:+.1f}% on capital; your money in it: "
              f"{'+' if pnl_usd >= 0 else '−'}₹{_inr(abs(pnl_usd) * config.INR_PER_USD)}."]
     if sim:
-        lines.append(f"Normal for {days_in} days (from its {len(before)} live days before you joined): dips up to "
+        lines.append(f"Normal for {days_in} day{'s' if days_in != 1 else ''} (from its {len(before)} live days before you joined): dips up to "
                      f"{sim['dd95']:.1f}% and results down to {sim['bad_5pct']:+.1f}% happen 1 time in 20. "
                      f"Your stretch: dip {dip:.1f}%, result {end:+.1f}%.")
     else:
@@ -380,7 +390,9 @@ def watch_one(w, now=None):
     return {**w, "name": s["name"], "status": status, "action": action, "lines": lines, "days_in": days_in,
             "dip_pct": round(dip, 2), "result_pct": round(end, 2), "sim": sim, "tranches": tranches,
             "deployed_inr": round(deployed_usd * config.INR_PER_USD), "pnl_inr": round(pnl_usd * config.INR_PER_USD),
-            "path": [round(float(v), 2) for v in path], "open_now": open_now, "first_flag": first_flag, "source": source}
+            "path": [round(float(v), 2) for v in path], "open_now": open_now, "first_flag": first_flag,
+            "open_legs": open_legs, "open_since": open_trade["open"] if open_trade else None,
+            "night_share": round(night_share, 2), "source": source}
 
 
 def _save_watch():
@@ -404,6 +416,8 @@ def add_watch(strategy_id, amount_inr, budget_inr, joined, plan):
     import uuid
     w = {"id": uuid.uuid4().hex[:8], "strategy_id": int(strategy_id), "amount_inr": float(amount_inr),
          "budget_inr": float(budget_inr), "joined": float(joined), "plan": "now" if plan == "now" else "parts"}
+    for k in [k for k, v in _watch.items() if v["strategy_id"] == w["strategy_id"]]:
+        _watch.pop(k)                      # one watch per strategy: the latest one wins
     _watch[w["id"]] = w
     _save_watch()
     return watch_one(w)
