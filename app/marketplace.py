@@ -183,6 +183,9 @@ def analyse(s, budget_inr=10000.0, now=None):
     off_peak = float((peak[-1] - eq[-1]) / (CAPITAL + peak[-1]) * 100)
     last7 = float((eq[-1] - (eq[-8] if days > 7 else 0)) / CAPITAL * 100)
     last30 = float((eq[-1] - (eq[-31] if days > 30 else 0)) / CAPITAL * 100)
+    # Recent form: a strategy whose gains all came early and has gone nowhere for 90 days is not a clean buy.
+    last90 = float((eq[-1] - eq[-91]) / CAPITAL * 100) if days > 90 else None
+    flat90 = last90 is not None and last90 < MIN_ANNUAL * 90 / 365
 
     # Joining on any past day and holding 30 days: how often did that lose money?
     fwd = 30
@@ -237,8 +240,11 @@ def analyse(s, budget_inr=10000.0, now=None):
         verdict, headline = "AVOID", "Barely making money live"
         reasons.insert(0, f"Live it earns about {live_annual:.0f}% a year, under the {MIN_ANNUAL:.0f}% we ask for, "
                        f"while its dips have reached {max_dd:.0f}%. Not worth the risk.")
-    elif hot or (lose_share is not None and lose_share >= 0.4):
+    elif hot or flat90 or (lose_share is not None and lose_share >= 0.4):
         verdict, headline = "STAGGER", "Join in 3 parts, one each week"
+        if flat90 and not hot:
+            reasons.insert(0, f"Flat lately: {last90:+.1f}% in the last 90 days, under the {MIN_ANNUAL:.0f}%-a-year pace "
+                              f"we ask for. Most of its gains came earlier, so join gradually.")
     else:
         verdict, headline = "OK", "Fine to subscribe at the size below"
     if verdict in ("OK", "STAGGER"):
@@ -250,6 +256,7 @@ def analyse(s, budget_inr=10000.0, now=None):
             "live_days": days, "live_pct": round(float(live_pct), 1), "live_annual_pct": round(float(live_annual), 1),
             "headline_gap_pct": round(float(gap), 1), "max_dd_pct": round(max_dd, 1), "off_peak_pct": round(off_peak, 1),
             "last7_pct": round(last7, 1), "last30_pct": round(last30, 1), "hot": hot,
+            "last90_pct": None if last90 is None else round(last90, 1), "flat90": flat90,
             "lose30_share": None if lose_share is None else round(lose_share, 2),
             "night_share": round(night_share, 2), "worst_night_pct": round(worst_night, 1),
             "worst_trade_pct": round(worst_trade, 1), "sim": boot,

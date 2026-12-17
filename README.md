@@ -3,7 +3,7 @@
 **Team Pengus · Delta Exchange × Techfest IIT Bombay, Round 2**
 Live app: **https://13-207-111-14.sslip.io** (orders go to Delta testnet) · Code: https://github.com/disvid/deltaexchange
 
-Delta traders take two risks with no tool to judge them. **Picking an Algo Marketplace strategy:** the page ranks by the last 7 days, yet on Delta's own figures (17 Dec 2026) subscribers are down in total on **10 of 15** strategies, and 13 earn under half their backtest. **Holding F&O positions overnight:** nobody says how much you could lose by morning, or the cheapest way to cap it. Autopilot covers both as one journey, built only on Delta's public and signed APIs.
+Delta traders take two risks with no tool to judge them. **Picking an Algo Marketplace strategy:** the page ranks by the last 7 days, yet on Delta's own figures (17 Dec 2026) subscribers are down in total on **10 of 15** strategies, 13 earn under half their backtest, and none is a clean buy today. **Holding F&O positions overnight:** nobody says how much you could lose by morning, or the cheapest way to cap it. Autopilot covers both as one journey, built only on Delta's public and signed APIs.
 
 ## The journey: four steps, one answer each
 
@@ -20,7 +20,7 @@ Each screen gives one answer and one button, with the evidence a click away. Too
 
 - **Overnight move model:** gradient-boosted quantile regression for the largest rise and fall until wake-up, trained on Delta candles, conformal-calibrated on a later period, tested on a still later one. FOMC/CPI nights widen the range by a factor measured on past events; Delta's option-implied move is a cross-check.
 - **Protection search:** reprices every leg over price × implied volatility × time. Night Plans are tested on a steady move, a whipsaw and a 1.5% gap; when a jump is likely, options win, since a stop cannot stop a gap. If unsure, it only pauses.
-- **Subscribe Guard:** daily P&L from `/v2/strategies` and `/v2/strategies/trades` (no key). 3,000 simulated months (5-day block bootstrap) size the stake so a 1-in-20 bad month fits the trader's limit. Under 60 days live: *Wait*; losing or under 10%/yr: *Avoid*; after a hot run, or if 40% of 30-day joins lost: *Join in parts*. The watch builds "normal" only from days before the join, so replays never peek ahead.
+- **Subscribe Guard:** daily P&L from `/v2/strategies` and `/v2/strategies/trades` (no key). 3,000 simulated months (5-day block bootstrap) size the stake so a 1-in-20 bad month fits the trader's limit. Under 60 days live: *Wait*; losing or under 10%/yr: *Avoid*; after a hot run, if 40% of 30-day joins lost, or if flat for the last 90 days: *Join in parts*. The watch builds "normal" only from days before the join, so replays never peek ahead.
 - **Bot gateway:** each TradingView order is allowed, capped, held or blocked against tonight's budget. Explanations are written from the computed numbers; an optional LLM only rewords.
 
 ## Evidence (reproducible in the app)

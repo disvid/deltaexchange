@@ -91,3 +91,13 @@ def test_usual_schedule_overnight():
     s = _strategy([5.0] * 30, hours=18)
     u = marketplace._usual_schedule(s["trades"], time.time())
     assert u["overnight"] and 17 <= u["hold_hours"] <= 19 and u["days_since_last"] >= 0
+
+
+def test_flat_last_90_days_is_join_in_parts():
+    # strong first 100 days, then 100 flat days: good over its whole life, but not a clean buy now
+    rng = np.random.default_rng(5)
+    pnls = list(rng.normal(4, 3, 100)) + list(rng.normal(0, 3, 100))
+    r = marketplace.analyse(_strategy(pnls, subs_pnl=50.0))
+    assert r["live_annual_pct"] > 10 and r["flat90"]
+    assert r["verdict"] == "STAGGER"
+    assert r["reasons"][0].startswith("Flat lately")

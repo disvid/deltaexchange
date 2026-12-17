@@ -51,6 +51,8 @@ Open **Tools → For Delta**: "2,428 subscribers and $825k in the Marketplace; 3
 
 **Where does the Marketplace data come from?** Delta's public endpoints that the Marketplace page itself uses: `/v2/strategies` and `/v2/strategies/trades`. No scraping and no key.
 
+**Why does no strategy say "Subscribe" today?** Each one fails a rule on its own live data: 11 lose money or earn under 10% a year (Avoid), and the other 4 are either on a hot run (XRP Directional: +47% in 30 days) or have been flat for 90 days (ETH Trend Edge: +0.4% while its 7-day card shows +9%), so we say join in parts. A strategy that keeps earning without a hot run gets "Subscribe" automatically.
+
 **Is "subscribers lost money because of timing" proven?** No. The subscriber total is Delta's figure; timing (joining after runs, leaving in dips) is our explanation of the gap, and the app words it that way.
 
 **Why a server in Mumbai?** Delta only whitelists trading keys from Indian IPs, so the app runs on AWS Lightsail in Mumbai with a static IP. Without a key it still works in dry run: it builds and signs the exact orders and sends none. Inside Delta this restriction disappears.
