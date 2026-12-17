@@ -167,3 +167,19 @@ body.simple ol.why li:nth-child(n+4){display:none}
 #smartDetail .eq{display:grid;grid-template-columns:repeat(4,1fr)}#smartDetail .eqarrow{display:none}
 #smartDetail .eqc.verdict{grid-column:1/-1}
 @media(max-width:1100px){#smartDetail .eq{grid-template-columns:repeat(2,1fr)}}
+
+/* ---- dashboard pieces ---- */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+@media(max-width:1000px){.grid2{grid-template-columns:1fr}}
+svg.mchart{width:100%;height:auto;display:block}
+.mchart text{font-size:11px;fill:var(--mute)}.mchart .lab{fill:var(--ink);font-size:11.5px}.mchart .val{fill:var(--ink);font-size:11px;font-variant-numeric:tabular-nums}
+.mchart .hov:hover rect:first-of-type{fill:var(--panel2)}
+svg.mini{width:90px;height:26px;display:block}
+.chips{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}
+.chips button{padding:4px 12px;border-radius:99px;font-size:12px}.chips button span{color:var(--mute);margin-left:4px}
+.chips button.on{background:var(--accent);border-color:var(--accent);color:#fff}.chips button.on span{color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0;border:1px solid var(--line);border-radius:6px;margin:8px 0 14px;overflow:hidden}
+.kpi{padding:12px 14px;border-right:1px solid var(--line);background:var(--panel)}.kpi:last-child{border-right:0}
+.kpi small{display:block;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.5px}
+.kpi b{display:block;font-size:24px;font-weight:700;margin-top:2px}.kpi span{font-size:11px;color:var(--mute)}
+.kpis.big .kpi b{font-size:30px}

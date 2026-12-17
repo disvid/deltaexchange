@@ -221,13 +221,19 @@ $("#fire").onclick = () => busy($("#fire"), $("#botOut"), async () => {
 // ---------- morning brief ----------
 $("#loadBrief").onclick = () => busy($("#loadBrief"), $("#briefOut"), async () => {
   const subs = await api("/api/watch").then(r => r.watch).catch(() => []);
+  const flagged = subs.filter(w => !w.error && w.status !== "NORMAL").length, subsPnl = subs.reduce((t, w) => t + (w.pnl_inr || 0), 0);
+  const kpi = (l, v, c = "") => `<div class="kpi"><small>${l}</small><b class="${c}">${v}</b></div>`;
+  const subsTiles = subs.length ? kpi("Strategies watched", subs.length) + kpi("Need attention", flagged ? `${flagged} ⚠` : "0 ✓", flagged ? "red" : "teal")
+    + kpi("Your strategies P&L", (subsPnl < 0 ? "−₹" : "+₹") + Math.abs(subsPnl).toLocaleString("en-IN"), subsPnl < 0 ? "red" : "teal") : "";
   const subsHtml = subs.length ? `<h3>Your Marketplace strategies</h3><div class="stack">${subs.map(watchCard).join("")}</div>` : "";
   if (!session) {
-    $("#briefOut").innerHTML = (subsHtml || "") + `<p class="hint">Arm Away Mode (tab 1) to add your overnight positions to this brief.</p>`;
+    $("#briefOut").innerHTML = (subsTiles ? `<div class="kpis">${subsTiles}</div>` : "") + (subsHtml || "") + `<p class="hint">Arm Away Mode (step 2) to add your overnight positions to this brief.</p>`;
     bindWatch($("#briefOut")); return done("brief");
   }
   const d = await api("/api/brief/" + session);
-  $("#briefOut").innerHTML = subsHtml + `<h3>Your positions overnight</h3><div class="stats">
+  const np = (d.night_plan || []), fired = np.filter(o => /fill|closed/i.test(o.state || "")).length;
+  $("#briefOut").innerHTML = `<div class="kpis">${kpi("Positions overnight", inr(d.pnl_usd), d.pnl_usd < 0 ? "red" : "teal")}${kpi("Protection P&L", inr(d.hedge_pnl_usd), d.hedge_pnl_usd < 0 ? "red" : "teal")}${np.length ? kpi("Night Plan stops", `${np.length} placed · ${fired} fired`) : ""}${subsTiles}</div>`
+    + subsHtml + `<h3>Your positions overnight</h3><div class="stats">
     <div class="stat"><small>Since ${ist(d.armed_at)}</small><b class="${d.pnl_usd < 0 ? "red" : "teal"}">${inr(d.pnl_usd)}</b></div>
     <div class="stat"><small>Hedge P&L (paper in dry run)</small><b>${inr(d.hedge_pnl_usd)}</b></div>
     <div class="stat"><small>Minutes elapsed</small><b>${Math.round((d.now - d.armed_at) / 60)}</b></div></div>
@@ -372,15 +378,21 @@ function drawSmart() {
     <div class="stat"><small>Strategy up, subscribers down</small><b class="amber">${s.strategy_up_subs_down}</b></div>
     <div class="stat"><small>Live below half the backtest</small><b class="amber">${s.live_below_backtest} of ${s.strategies}</b></div>
     <div class="stat"><small>Verdicts today</small><b>${s.verdicts.OK + s.verdicts.STAGGER} join · ${s.verdicts.AVOID + s.verdicts.WAIT} avoid or wait</b></div>`;
+  $("#smartCharts").innerHTML = marketCharts();
+  const show = r => FILTER === "all" || (FILTER === "join" ? r.verdict === "OK" || r.verdict === "STAGGER" : r.verdict === "AVOID" || r.verdict === "WAIT");
+  const cnt = f => d.rows.filter(r => f === "all" || (f === "join" ? r.verdict === "OK" || r.verdict === "STAGGER" : r.verdict === "AVOID" || r.verdict === "WAIT")).length;
   $("#smartTable").className = "";
-  $("#smartTable").innerHTML = `<table class="smart"><tr><th>#</th><th>Strategy</th><th>Delta 7-day rank</th><th>Verdict</th><th>Live</th><th>Backtest</th><th>Subscribers</th><th>Size for you</th></tr>
-    ${d.rows.map(r => `<tr class="pick" data-id="${r.id}"><td>${r.rank_smart}</td><td><b>${esc(r.name)}</b><br><span class="hint">${r.live_days} live days</span></td>
+  $("#smartTable").innerHTML = `<div class="chips">${[["all", "All"], ["join", "Worth joining"], ["avoid", "Avoid or wait"]].map(([f, l]) => `<button data-filter="${f}" class="${FILTER === f ? "on" : ""}">${l} <span>${cnt(f)}</span></button>`).join("")}</div>
+    <table class="smart"><tr><th>#</th><th>Strategy</th><th>Live result</th><th>Delta 7-day rank</th><th>Verdict</th><th>Live</th><th>Backtest</th><th>Subscribers</th><th>Size for you</th></tr>
+    ${d.rows.filter(show).map(r => `<tr class="pick" data-id="${r.id}"><td>${r.rank_smart}</td><td><b>${esc(r.name)}</b><br><span class="hint">${r.live_days} live days</span></td><td>${miniSpark(r.equity)}</td>
       <td>#${r.rank_7d} <span class="hint">(${pct(r.last7_pct)})</span></td><td><span class="tag ${r.verdict}">${VERDICT[r.verdict]}</span></td>
       <td>${pct(r.live_pct)}</td><td>${r.backtest_annual_pct === null ? "–" : r.backtest_annual_pct.toFixed(0) + "%/yr"}</td>
       <td class="${(r.subscriber_pnl_usd || 0) < 0 ? "red" : "teal"}">${usd0(r.subscriber_pnl_usd)}</td>
       <td>${r.max_amount_inr && r.verdict !== "AVOID" && r.verdict !== "WAIT" ? "₹" + r.max_amount_inr.toLocaleString("en-IN") : "–"}</td></tr>`).join("")}</table>`;
   $$("#smartTable tr.pick").forEach(tr => tr.onclick = () => smartDetail(+tr.dataset.id));
-  smartDetail(d.rows[0].id);
+  $$("#smartTable [data-filter]").forEach(b => b.onclick = () => { FILTER = b.dataset.filter; drawSmart(); });
+  const first = d.rows.find(show);
+  if (first) smartDetail(first.id);
 }
 $("#runSmart").onclick = () => busy($("#runSmart"), $("#smartTable"), async () => {
   SMART = await api("/api/subscribe_smart?budget=" + encodeURIComponent($("#sBudget").value || 10000));
@@ -427,7 +439,7 @@ function bindWatch(el) {
 }
 async function drawWatch() {
   const subs = await api("/api/watch").then(r => r.watch).catch(() => []);
-  $("#watchOut").innerHTML = subs.length ? subs.map(watchCard).join("") : `<div class="card empty">Follow a strategy above. Pick a past join date to replay the watch on its real trades.</div>`;
+  $("#watchOut").innerHTML = subs.length ? subs.slice().reverse().map(watchCard).join("") : `<div class="card empty">Follow a strategy above. Pick a past join date to replay the watch on its real trades.</div>`;
   bindWatch($("#watchOut"));
 }
 function followForm(r) {
@@ -476,12 +488,13 @@ async function drawDeltaValue() {
   const lost = down.reduce((t, r) => t + r.subscriber_pnl_usd, 0);
   const downSubs = down.reduce((t, r) => t + (r.subscribers || 0), 0), downAum = down.reduce((t, r) => t + (r.aum_usd || 0), 0);
   const avoid = rows.filter(r => r.verdict === "AVOID" || r.verdict === "WAIT");
-  el.innerHTML = `<h3>1 · Subscribe Guard keeps Marketplace money on Delta</h3>
-    <div class="stats">
-      <div class="stat"><small>Marketplace subscribers today</small><b>${n(subs)}</b></div>
-      <div class="stat"><small>Money subscribed</small><b>$${n(aum)}</b></div>
-      <div class="stat"><small>Subscribers in strategies where subscribers are down</small><b class="red">${n(downSubs)} (${Math.round(downSubs / subs * 100)}%)</b></div>
-      <div class="stat"><small>Their combined loss (Delta's own figure)</small><b class="red">−$${n(-lost)}</b></div></div>
+  el.innerHTML = `<div class="kpis big">
+      <div class="kpi"><small>Traders copying Marketplace strategies</small><b>${n(subs)}</b></div>
+      <div class="kpi"><small>Money copied</small><b>$${n(aum)}</b></div>
+      <div class="kpi"><small>Copying a strategy whose subscribers are down</small><b class="red">${Math.round(downSubs / subs * 100)}%</b><span>${n(downSubs)} traders</span></div>
+      <div class="kpi"><small>Their combined loss</small><b class="red">−$${n(-lost)}</b><span>Delta's own figure</span></div></div>
+    ${marketCharts()}
+    <h3>1 · Subscribe Guard keeps Marketplace money on Delta</h3>
     <p>A subscriber who loses money and does not know why usually leaves the Marketplace, and Delta loses the copied volume with them.
       Subscribe Guard steers new money away from the ${avoid.length} strategies it would not join today (holding $${n(avoid.reduce((t, r) => t + (r.aum_usd || 0), 0))}), sizes each subscription to the trader's budget, and warns early instead of after a deep drawdown.
       The badge sits on Delta's own Marketplace cards, so the trader never leaves Delta.</p>
@@ -519,9 +532,10 @@ async function demo(kind) {
     go("smart");
     if (!SMART) { $("#runSmart").click(); for (let i = 0; i < 60 && !SMART; i++) await wait(250); }
     if (!SMART) return;
-    const pick = SMART.rows.find(r => /SOL Trend/.test(r.name)) || SMART.rows.filter(r => r.live_pct !== undefined).sort((a, b) => a.live_pct - b.live_pct)[0];
+    // Real example: joined 18 Oct with ₹30,000; the watch flags it a week later, weeks before the 5 Dec loss.
+    const pick = SMART.rows.find(r => /ETH Consistent Strangles/.test(r.name)) || SMART.rows.filter(r => r.live_pct !== undefined).sort((a, b) => a.live_pct - b.live_pct)[0];
     smartDetail(pick.id);
-    $("#fDate").value = new Date(Date.now() - 45 * 86400e3).toISOString().slice(0, 10);
+    $("#fDate").value = "2026-10-18"; $("#fAmt").value = 30000;
     $("#fPlan").value = "now";
     $("#follow").click();
   } else if (kind === "night" || kind === "fed") {
@@ -555,6 +569,63 @@ function budgetBar(before, after, budget) {
   return `<div class="bbar"><i style="width:${w(before)};background:var(--red);opacity:.45"></i><i style="width:${w(after)};background:${after <= budget ? "var(--green)" : "var(--amber)"}"></i><span class="tick" style="left:${w(budget)}"></span></div>
     <p class="hint">Faded red: worst case without protection · solid: with the recommendation · black tick: your budget</p>`;
 }
+
+
+// ---------- Marketplace charts ----------
+const short = n => n.replace(" - 2X Leverage", " 2×").replace("Option ", "");
+function promiseChart(rows) {
+  const data = rows.filter(r => r.backtest_annual_pct !== null && r.live_annual_pct !== undefined)
+    .sort((a, b) => (b.backtest_annual_pct - b.live_annual_pct) - (a.backtest_annual_pct - a.live_annual_pct));
+  const W = 640, L = 170, R = 56, T = 24, RH = 22, H = T + data.length * RH + 24;
+  const lo = -60, hi = Math.max(100, ...data.map(r => r.backtest_annual_pct)) * 1.05;
+  const x = v => L + (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (W - L - R);
+  let g = "";
+  for (const v of [-50, 0, 50, 100, 150, 200, 250].filter(v => v <= hi))
+    g += `<line x1="${x(v)}" x2="${x(v)}" y1="${T - 6}" y2="${H - 20}" stroke="var(--line)" ${v === 0 ? 'stroke-width="1.5" style="stroke:var(--faint)"' : ""}/><text x="${x(v)}" y="${H - 6}" text-anchor="middle">${v}%</text>`;
+  data.forEach((r, i) => {
+    const y = T + i * RH + RH / 2, liveC = r.live_annual_pct >= 10 ? "var(--green)" : "var(--red)";
+    const clipped = r.live_annual_pct < lo;
+    g += `<g class="hov"><title>${esc(r.name)}: backtest ${Math.round(r.backtest_annual_pct)}%/yr, live ${Math.round(r.live_annual_pct)}%/yr over ${r.live_days} days</title>
+      <rect x="0" y="${y - RH / 2}" width="${W}" height="${RH}" fill="transparent"/>
+      <text x="${L - 8}" y="${y + 4}" text-anchor="end" class="lab">${esc(short(r.name))}</text>
+      <line x1="${x(r.live_annual_pct)}" x2="${x(r.backtest_annual_pct)}" y1="${y}" y2="${y}" stroke="var(--line2)" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="${x(r.backtest_annual_pct)}" cy="${y}" r="5" fill="var(--amber)"/>
+      <circle cx="${x(r.live_annual_pct)}" cy="${y}" r="5" fill="${liveC}"/>
+      <text x="${x(r.backtest_annual_pct) + 9}" y="${y + 4}" class="val">${clipped ? "live " + Math.round(r.live_annual_pct) + "%/yr, off the scale ◂" : ""}</text></g>`;
+  });
+  return `<svg class="mchart" viewBox="0 0 ${W} ${H}">${g}</svg>
+    <div class="legend"><span><i style="background:var(--amber);height:8px;width:8px;border-radius:50%"></i>Backtest promise (%/yr)</span><span><i style="background:var(--green);height:8px;width:8px;border-radius:50%"></i>Live, 10%/yr or more</span><span><i style="background:var(--red);height:8px;width:8px;border-radius:50%"></i>Live, under 10%/yr</span></div>`;
+}
+function subsChart(rows) {
+  const data = rows.filter(r => r.subscriber_pnl_usd !== null).sort((a, b) => a.subscriber_pnl_usd - b.subscriber_pnl_usd);
+  const W = 640, L = 170, R = 70, T = 10, RH = 22, H = T + data.length * RH + 10;
+  const m = Math.max(...data.map(r => Math.abs(r.subscriber_pnl_usd))), mid = L + (W - L - R) / 2;
+  const x = v => mid + v / m * (W - L - R) / 2;
+  let g = `<line x1="${mid}" x2="${mid}" y1="${T - 4}" y2="${H - 6}" style="stroke:var(--faint)"/>`;
+  data.forEach((r, i) => {
+    const v = r.subscriber_pnl_usd, y = T + i * RH, neg = v < 0, x0 = Math.min(x(v), mid), w = Math.max(2, Math.abs(x(v) - mid));
+    g += `<g class="hov"><title>${esc(r.name)}: ${r.subscribers} subscribers, ${usd0(v)} in total (Delta's figure)</title>
+      <rect x="0" y="${y}" width="${W}" height="${RH}" fill="transparent"/>
+      <text x="${L - 8}" y="${y + RH / 2 + 4}" text-anchor="end" class="lab">${esc(short(r.name))}</text>
+      <rect x="${x0}" y="${y + 4}" width="${w}" height="${RH - 8}" rx="3" fill="${neg ? "var(--red)" : "var(--green)"}"/>
+      <text x="${neg ? x0 - 6 : x0 + w + 6}" y="${y + RH / 2 + 4}" text-anchor="${neg ? "end" : "start"}" class="val">${usd0(v)}</text></g>`;
+  });
+  return `<svg class="mchart" viewBox="0 0 ${W} ${H}">${g}</svg>`;
+}
+function miniSpark(eq) {
+  if (!eq || eq.length < 2) return "";
+  const W = 90, H = 26, lo = Math.min(0, ...eq), hi = Math.max(0, ...eq) || 1, n = eq.length;
+  const step = Math.max(1, Math.floor(n / 60)), pts = eq.filter((_, i) => i % step === 0 || i === n - 1);
+  const d = pts.map((v, i) => (i ? "L" : "M") + (i / (pts.length - 1) * W).toFixed(1) + " " + (H - 2 - (v - lo) / (hi - lo) * (H - 4)).toFixed(1)).join("");
+  const z = (H - 2 - (0 - lo) / (hi - lo) * (H - 4)).toFixed(1);
+  return `<svg class="mini" viewBox="0 0 ${W} ${H}"><line x1="0" x2="${W}" y1="${z}" y2="${z}" style="stroke:var(--line2)" stroke-dasharray="2 2"/><path d="${d}" fill="none" stroke="${eq.at(-1) < 0 ? "var(--red)" : "var(--green)"}" stroke-width="1.6"/></svg>`;
+}
+function marketCharts() {
+  return `<div class="grid2">
+    <div class="card"><h2>Promise vs reality</h2><p class="hint">Each strategy's backtest return next to what it has made live, both per year. Most live dots sit far to the left of the promise.</p>${promiseChart(SMART.rows)}</div>
+    <div class="card"><h2>What subscribers actually made</h2><p class="hint">Delta's own total P&L for each strategy's subscribers. Red bars: subscribers lost money in total.</p>${subsChart(SMART.rows)}</div></div>`;
+}
+let FILTER = "all";
 
 // ---------- boot ----------
 function go(tab) {

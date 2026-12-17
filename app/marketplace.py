@@ -371,9 +371,9 @@ def watch_one(w, now=None):
     lines = [f"Since you joined {days_in} day{'s' if days_in != 1 else ''} ago it has made {end:+.1f}% on capital; your money in it: "
              f"{'+' if pnl_usd >= 0 else '−'}₹{_inr(abs(pnl_usd) * config.INR_PER_USD)}."]
     if sim:
-        lines.append(f"Normal for {days_in} day{'s' if days_in != 1 else ''} (from its {len(before)} live days before you joined): dips up to "
-                     f"{sim['dd95']:.1f}% and results down to {sim['bad_5pct']:+.1f}% happen 1 time in 20. "
-                     f"Your stretch: dip {dip:.1f}%, result {end:+.1f}%.")
+        lines.append(f"What is normal over {days_in} day{'s' if days_in != 1 else ''}, from its {len(before)} live days before you joined: "
+                     f"only 1 time in 20 does it dip more than {sim['dd95']:.1f}% or end below {sim['bad_5pct']:+.1f}%. "
+                     f"Yours: a {dip:.1f}% dip, ending at {end:+.1f}%.")
     else:
         lines.append("It had too little live history before you joined to say what is normal; judging by results only.")
     if status == "NORMAL":
