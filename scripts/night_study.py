@@ -11,6 +11,7 @@ Run on a machine that can reach Delta:  python -m scripts.night_study [amount_us
 Writes static/night_study.json.
 """
 import json
+import os
 import math
 import sys
 import threading
@@ -30,9 +31,11 @@ SLEEP, WAKE = (23, 30), (8, 0)
 COVERED = ("BTC", "ETH")
 CV = {"BTC": 0.001, "ETH": 0.01}
 WINGS = 5
-# Default: the four biggest Marketplace strategies the night guard covers, plus XRP Directional (counted only).
-ONLY = ["BTC Consistent Strangles", "ETH Consistent Strangles", "ETH Momentum - 2X Leverage", "ETH Momentum",
-        "XRP Directional"]
+# Strategies are picked automatically: those whose fills are mostly BTC/ETH options, where the
+# night guard's answer is usually an option hedge. Override with ONLY="Name A,Name B".
+ONLY = [n.strip() for n in os.environ.get("ONLY", "").split(",") if n.strip()]
+MIN_OPTION_SHARE = float(os.environ.get("MIN_OPTION_SHARE", "0.5"))
+OUT = os.environ.get("OUT", "night_study_options.json")
 
 
 def _ts(s):
@@ -62,14 +65,16 @@ def nights_held(fills, now):
         wake = (datetime(d.year, d.month, d.day, tzinfo=IST) + timedelta(days=1, hours=WAKE[0], minutes=WAKE[1])).timestamp()
         if arm > end or wake > now:
             break
-        if first < arm and end > arm + 3600:
+        # held at bedtime, or opened during the night (before 06:00): assess from whichever is later
+        start = max(arm, first + 300)
+        if first < arm + 6.5 * 3600 and end > start + 3600:
             net = {}
             for ts, f in t:
-                if ts <= arm:
+                if ts <= start:
                     net[f["product_symbol"]] = net.get(f["product_symbol"], 0) + float(f["size"]) * (1 if f["side"] == "buy" else -1)
             legs = {k: v for k, v in net.items() if abs(v) > 1e-9}
             if legs:
-                out.append((arm, min(wake, end) if closed else wake, legs))
+                out.append((start, min(wake, end) if closed else wake, legs))
         d += timedelta(days=1)
     return out
 
@@ -208,13 +213,26 @@ def run():
     now = time.time()
     strategies = [s for s in delta._get("/v2/strategies") if not ONLY or s["name"] in ONLY]
     out = {"amount_usd": AMOUNT_USD, "budget_usd": BUDGET_USD, "budget_pct": BUDGET_PCT,
-           "window": "23:30 to 08:00 IST", "generated": now, "strategies": []}
+           "window": "23:30 (or when a trade opens during the night) to 08:00 IST", "generated": now, "strategies": []}
 
     def trades(s):
         return s, delta._get("/v2/strategies/trades", {"strategy_id": s["id"]})
 
+    def option_share(rows):
+        fills = [f for r in rows for f in (r.get("fills") or [])]
+        if not fills:
+            return 0.0
+        opt = [f for f in fills if f["product_symbol"][:2] in ("C-", "P-") and underlying_of(f["product_symbol"]) in COVERED]
+        return len(opt) / len(fills)
+
     with ThreadPoolExecutor(4) as ex:
         loaded = list(ex.map(trades, strategies))
+    print("Option share of fills (BTC/ETH options):", flush=True)
+    for s, rows in sorted(loaded, key=lambda x: -option_share(x[1])):
+        print(f"  {option_share(rows):5.0%}  {s['name']}", flush=True)
+    if not ONLY:
+        loaded = [(s, rows) for s, rows in loaded if option_share(rows) >= MIN_OPTION_SHARE]
+    print("Studying:", ", ".join(s["name"] for s, _ in loaded), flush=True)
     for s, rows in loaded:
         merged, coins = {}, set()
         for r in rows:
@@ -230,7 +248,7 @@ def run():
                     for sym, n in lg.items():
                         m[1][sym] = m[1].get(sym, 0) + n
         nights = [(arm, w, und, {k: v for k, v in lg.items() if abs(v) > 1e-9}) for (arm, und), (w, lg) in merged.items()]
-        entry = {"id": s["id"], "name": s["name"], "coins": sorted(coins), "nights_held": len(nights), "nights": []}
+        entry = {"id": s["id"], "name": s["name"], "option_share": option_share(rows), "coins": sorted(coins), "nights_held": len(nights), "nights": []}
         def one(night):
             arm, wake, und, lg = night
             if und not in COVERED:
@@ -245,10 +263,23 @@ def run():
             entry["nights"] = list(ex.map(one, jobs))
         out["strategies"].append(entry)
         print(f"{s['name']}: {len(nights)} nights", flush=True)
-        (config.DATA_DIR.parent / "static" / "night_study.json").write_text(json.dumps(out))
+        (config.DATA_DIR.parent / "static" / OUT).write_text(json.dumps(out))
     return out
 
 
+def summary(out):
+    print(f"\nBudget {out['budget_pct']:g}% of ${out['amount_usd']:g}", flush=True)
+    print(f"{'Strategy':34} {'nights':>6} {'hedge':>6} {'plan':>5} {'resize':>6} {'pause':>5} {'none':>5} {'hedge % of actions':>19}")
+    for e in out["strategies"]:
+        c = {}
+        for n in e["nights"]:
+            c[n.get("action", "SKIP")] = c.get(n.get("action", "SKIP"), 0) + 1
+        acts = sum(c.get(k, 0) for k in ("OPTION_HEDGE", "NIGHT_PLAN", "RESIZE", "PAUSE"))
+        pct = f"{c.get('OPTION_HEDGE', 0) / acts:.0%}" if acts else "-"
+        print(f"{e['name'][:34]:34} {len(e['nights']):6} {c.get('OPTION_HEDGE', 0):6} {c.get('NIGHT_PLAN', 0):5} "
+              f"{c.get('RESIZE', 0):6} {c.get('PAUSE', 0):5} {c.get('NO_ACTION', 0):5} {pct:>19}  skipped {c.get('SKIP', 0)}")
+
+
 if __name__ == "__main__":
-    run()
+    summary(run())
     print("done", flush=True)
